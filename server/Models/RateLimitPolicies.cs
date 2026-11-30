@@ -19,5 +19,5 @@ public static class RateLimitPolicies
     public const int SlowActionsPerHour = 20;
 
     /// <summary>Songs a device may upload per hour.</summary>
-    public const int UploadsPerHour = 200;
+    public const int UploadsPerHour = 1000;
 }

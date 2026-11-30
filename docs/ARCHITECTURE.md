@@ -20,14 +20,14 @@ Code rules are in [CODING-STANDARDS.md](CODING-STANDARDS.md). This file describe
 | --- | --- |
 | `Interfaces/` | Service contracts: `IMusicCatalog`, `ITokenStore`, `ISimilarArtistProvider`, `ITrackResolver`, … |
 | `Models/` | `Track`, `Playlist`, `Page`, `QueueEntry`, `ListeningQueue`, `CatalogModel`, playback state and updates, `Tokens`. |
-| `Models/Social/` | Friends contracts, grouped by feature: `AccountModels`, `FriendModels`, `MessageModels`, `LibraryModels`. |
+| `Models/Social/` | Friends contracts, grouped by feature: `AccountModels`, `FriendModels`, `MessageModels`, `LibraryModels`, `SoundCloudImportModels`. |
 | `Models/Recommendations/` | Taste inputs, listening events, recommendations and score breakdowns. |
 | `Services/Catalog/` | `CatalogController` (paging, cancellation and bounds for the track and playlist lists) and `QueuePlaybackController`. |
 | `Services/Spotify/` | `SpotifyApi`, `SpotifyAuth` (PKCE sign-in, token refresh) and `Pkce`. |
 | `Services/Playback/` | `NativeEngine` (the managed side of the Rust ABI) and `PlaybackErrors`. |
 | `Services/Recommendations/` | The "For you" engine: taste profile, ListenBrainz lookups, scoring, caches. See `docs/features/recommendations.md`. |
-| `Services/Social/` | The Friends client (`SocialClient`, `SocialConnection`), the library song cache, validation rules and music formats. |
-| `Services/Music/` | `MusicFileReader`: tags and duration from MP3/FLAC/Ogg files, with no extra libraries. |
+| `Services/Social/` | The Friends client (`SocialClient`, `SocialConnection`), the shared library (`SharedLibraryService`: uploads, folder imports, the song cache), SoundCloud link imports (`SoundCloudImportService`, `SoundCloudLinks`), validation rules and music formats. |
+| `Services/Music/` | `MusicFileReader`: tags, duration and SoundCloud links from MP3/FLAC/Ogg/WAV files, with no extra libraries. |
 | `Services/Sprites/` | The profile companion's pixel art and composer. |
 | `Exceptions/` | `SpotifyApiException`, `SocialException`. |
 

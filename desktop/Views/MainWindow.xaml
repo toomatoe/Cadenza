@@ -120,12 +120,18 @@
                                     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                         <TextBlock Text="{x:Bind Name}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                         <TextBlock Text="{x:Bind Artist}" Foreground="{ThemeResource MutedText}" FontSize="13" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{x:Bind Album}" Foreground="{ThemeResource MutedText}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <Border Visibility="{x:Bind converters:BindingHelpers.VisibleWhen(IsSoundCloud)}" Background="{ThemeResource NavSelectedBrush}" BorderBrush="{ThemeResource GlassEdge}" BorderThickness="1" CornerRadius="8" Padding="6,0" VerticalAlignment="Center">
+                                                <TextBlock Text="SoundCloud" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource Accent}"/>
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="{x:Bind Album}" Foreground="{ThemeResource MutedText}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                                        </Grid>
                                     </StackPanel>
                                     <TextBlock Grid.Column="2" Text="{x:Bind Duration}" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="{ThemeResource MutedText}" FontSize="13"/>
                                     <Button Grid.Column="3" Tag="{x:Bind}" Click="PlayTrack_Click" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="Play track in Cadenza" ToolTipService.ToolTip="Play"><FontIcon Glyph="&#xE768;" FontSize="14"/></Button>
                                     <Button Grid.Column="4" Tag="{x:Bind}" Click="Add_Click" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="Add track to listening queue" ToolTipService.ToolTip="Add to queue"><Button.ContextFlyout><MenuFlyout><MenuFlyoutItem Text="Play next" Tag="{x:Bind}" Click="PlayNextMenu_Click"/></MenuFlyout></Button.ContextFlyout><FontIcon Glyph="&#xE710;" FontSize="14"/></Button>
-                                    <HyperlinkButton Grid.Column="5" Tag="{x:Bind}" Click="OpenTrack_Click" Style="{StaticResource IconLinkStyle}" AutomationProperties.Name="Open track on Spotify" ToolTipService.ToolTip="Open on Spotify"><FontIcon Glyph="&#xE8A7;" FontSize="14"/></HyperlinkButton>
+                                    <HyperlinkButton Grid.Column="5" Tag="{x:Bind}" Click="OpenTrack_Click" Style="{StaticResource IconLinkStyle}" AutomationProperties.Name="{x:Bind converters:BindingHelpers.OpenPageName(IsSoundCloud)}" ToolTipService.ToolTip="{x:Bind converters:BindingHelpers.OpenPageLabel(IsSoundCloud)}"><FontIcon Glyph="&#xE8A7;" FontSize="14"/></HyperlinkButton>
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
@@ -202,8 +208,38 @@
                                 <TextBlock Text="Recently added" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                 <Button x:Name="AllTracksChip" Content="All" Tag="All" Click="LibraryFilter_Click" CornerRadius="18" Height="36" MinHeight="36" Padding="16,0"/>
                                 <Button x:Name="LikedTracksChip" Content="Liked" Tag="Liked" Click="LibraryFilter_Click" CornerRadius="18" Height="36" MinHeight="36" Padding="16,0"/>
-                                <Button Content="Add songs" Click="UploadMusic_Click" CornerRadius="18" Height="36" MinHeight="36" Padding="16,0" AutomationProperties.Name="Add songs to the shared library" ToolTipService.ToolTip="Upload MP3, FLAC or Ogg files that aren't on Spotify to your group's shared library"/>
+                                <DropDownButton x:Name="AddSongsButton" Content="Add songs" CornerRadius="18" Height="36" MinHeight="36" Padding="16,0" AutomationProperties.Name="Add songs to the shared library" ToolTipService.ToolTip="Add MP3, FLAC, Ogg or WAV files that aren't on Spotify to your group's shared library">
+                                    <DropDownButton.Flyout>
+                                        <MenuFlyout Placement="Bottom">
+                                            <MenuFlyoutItem Text="Choose files…" Click="UploadMusic_Click"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8E5;"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                            <MenuFlyoutItem Text="Import a folder…" Tag="Upload" Click="ImportFolder_Click"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE838;"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                            <MenuFlyoutItem Text="Import a folder of SoundCloud downloads…" Tag="SoundCloud" Click="ImportFolder_Click"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE896;"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                            <MenuFlyoutSeparator/>
+                                            <MenuFlyoutItem Text="Add from SoundCloud links…" Click="AddFromSoundCloud_Click"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE71B;"/></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                        </MenuFlyout>
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
                             </StackPanel>
+                            <Border x:Name="ImportPanel" Visibility="Collapsed" Style="{StaticResource GlassCardStyle}" CornerRadius="16" Padding="16,12">
+                                <Grid ColumnSpacing="12" RowSpacing="8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock x:Name="ImportTitle" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock x:Name="ImportStatus" Foreground="{ThemeResource MutedText}" FontSize="13" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Button x:Name="ImportStopButton" Grid.Column="1" Click="StopImport_Click" CornerRadius="18" Height="36" MinHeight="36" Padding="16,0" VerticalAlignment="Center" AutomationProperties.Name="Stop adding songs"><TextBlock x:Name="ImportStopLabel" Text="Stop" Style="{StaticResource ButtonLabelStyle}"/></Button>
+                                    <ItemsControl Grid.Row="1" Grid.ColumnSpan="2" ItemsSource="{x:Bind ImportLinks}" AutomationProperties.Name="SoundCloud links being added">
+                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="social:SoundCloudImportItem">
+                                            <Grid ColumnSpacing="12" Padding="0,4">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <TextBlock Text="{x:Bind Link}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Link}"/>
+                                                <TextBlock Grid.Column="1" Text="{x:Bind converters:BindingHelpers.ImportStateLabel(State, FileName)}" Foreground="{ThemeResource MutedText}" FontSize="13" MaxWidth="360" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind converters:BindingHelpers.ImportStateDetail(State, FileName, Detail)}"/>
+                                            </Grid>
+                                        </DataTemplate></ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
+                            </Border>
                             <TextBlock x:Name="LikedEmpty" Text="No liked tracks yet. Tap the heart in the player to save one." Visibility="Collapsed" Foreground="{ThemeResource MutedText}"/>
                             <ItemsRepeater x:Name="LibraryCards" ItemsSource="{x:Bind LibraryTracks}" AutomationProperties.Name="Library album covers">
                                 <ItemsRepeater.Layout><UniformGridLayout MinItemWidth="208" MinItemHeight="266" MinColumnSpacing="16" MinRowSpacing="16" ItemsStretch="None" ItemsJustification="Start" Orientation="Horizontal"/></ItemsRepeater.Layout>

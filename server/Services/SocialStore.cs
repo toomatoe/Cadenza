@@ -1,4 +1,5 @@
 using System.Globalization;
+using Cadenza.Core.Models;
 using Cadenza.Core.Models.Social;
 using Cadenza.Core.Services.Social;
 using Cadenza.Server.Exceptions;
@@ -17,6 +18,8 @@ namespace Cadenza.Server.Services;
 public sealed class SocialStore : ISocialStore
 {
     public const int MaxActiveInvitesPerUser = 5;
+    private const string UploadOrigin = "upload";
+    private const string SoundCloudOrigin = "soundcloud";
     public static readonly TimeSpan InviteLifetime = TimeSpan.FromDays(7);
 
     private const string Schema = """
@@ -69,10 +72,12 @@ public sealed class SocialStore : ISocialStore
             duration_ms INTEGER NOT NULL,
             format TEXT NOT NULL,
             sha256 TEXT NOT NULL UNIQUE,
-            created_at INTEGER NOT NULL);
+            created_at INTEGER NOT NULL,
+            origin TEXT NOT NULL DEFAULT 'upload',
+            source_url TEXT NOT NULL DEFAULT '');
         """;
 
-    private const string MusicColumns = "SELECT id, title, artist, album, duration_ms, format, uploader_name FROM music";
+    private const string MusicColumns = "SELECT id, title, artist, album, duration_ms, format, uploader_name, origin, source_url FROM music";
 
     private readonly string _connectionString;
 
@@ -83,6 +88,7 @@ public sealed class SocialStore : ISocialStore
         _connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath, Pooling = true }.ToString();
         using var connection = Open();
         Execute(connection, Schema);
+        AddMissingMusicColumns(connection);
     }
 
     /// <summary>
@@ -344,14 +350,16 @@ public sealed class SocialStore : ISocialStore
         ArgumentNullException.ThrowIfNull(metadata);
         using var connection = Open();
         Execute(connection, """
-            INSERT INTO music (id, uploader, uploader_name, title, artist, album, duration_ms, format, sha256, created_at)
-            VALUES ($id, $uploader, $name, $title, $artist, $album, $duration, $format, $hash, $now)
+            INSERT INTO music (id, uploader, uploader_name, title, artist, album, duration_ms, format, sha256, created_at, origin, source_url)
+            VALUES ($id, $uploader, $name, $title, $artist, $album, $duration, $format, $hash, $now, $origin, $source)
             """,
             ("$id", id), ("$uploader", uploader.Id), ("$name", uploader.Username), ("$title", metadata.Title.Trim()),
             ("$artist", metadata.Artist.Trim()), ("$album", (metadata.Album ?? "").Trim()), ("$duration", metadata.DurationMs),
-            ("$format", format), ("$hash", sha256), ("$now", now.ToUnixTimeSeconds()));
+            ("$format", format), ("$hash", sha256), ("$now", now.ToUnixTimeSeconds()),
+            ("$origin", OriginText(metadata.Origin)), ("$source", metadata.SourceUrl ?? ""));
 
-        return new LibraryTrack(id, metadata.Title.Trim(), metadata.Artist.Trim(), (metadata.Album ?? "").Trim(), metadata.DurationMs, format, uploader.Username);
+        return new LibraryTrack(id, metadata.Title.Trim(), metadata.Artist.Trim(), (metadata.Album ?? "").Trim(), metadata.DurationMs, format, uploader.Username,
+            metadata.Origin, metadata.SourceUrl ?? "");
     }
 
     /// <summary>
@@ -380,6 +388,29 @@ public sealed class SocialStore : ISocialStore
         return Execute(connection, "DELETE FROM music WHERE id = $id AND uploader = $me", ("$id", id), ("$me", userId)) > 0;
     }
 
+    // Databases created before songs had an origin keep their table (CREATE TABLE IF NOT EXISTS skips it), so add the columns.
+    private static void AddMissingMusicColumns(SqliteConnection connection)
+    {
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT name FROM pragma_table_info('music')";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+                columns.Add(reader.GetString(0));
+        }
+
+        if (!columns.Contains("origin"))
+            Execute(connection, "ALTER TABLE music ADD COLUMN origin TEXT NOT NULL DEFAULT 'upload'");
+
+        if (!columns.Contains("source_url"))
+            Execute(connection, "ALTER TABLE music ADD COLUMN source_url TEXT NOT NULL DEFAULT ''");
+    }
+
+    private static string OriginText(MusicOrigin origin) => origin == MusicOrigin.SoundCloud ? SoundCloudOrigin : UploadOrigin;
+
+    private static MusicOrigin ParseOrigin(string text) => text == SoundCloudOrigin ? MusicOrigin.SoundCloud : MusicOrigin.Upload;
+
     private static List<LibraryTrack> MusicRows(SqliteConnection connection, string sql, params (string Name, object? Value)[] parameters)
     {
         using var command = connection.CreateCommand();
@@ -390,7 +421,7 @@ public sealed class SocialStore : ISocialStore
         while (reader.Read())
         {
             rows.Add(new LibraryTrack(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
-                reader.GetInt32(4), reader.GetString(5), reader.GetString(6)));
+                reader.GetInt32(4), reader.GetString(5), reader.GetString(6), ParseOrigin(reader.GetString(7)), reader.GetString(8)));
         }
 
         return rows;

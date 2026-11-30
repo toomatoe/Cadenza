@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Http.Json;
 using Cadenza.Core.Exceptions;
+using Cadenza.Core.Models;
 using Cadenza.Core.Models.Social;
 using Cadenza.Core.Services.Social;
 using Cadenza.Server;
@@ -230,6 +232,39 @@ public sealed class SocialServerTests
         Assert.AreEqual(403, (await CaptureAsync(() => judy.DeleteMusicAsync(uploaded.Id, Token)))?.StatusCode, "Only the uploader can remove a song");
         await _owner.DeleteMusicAsync(uploaded.Id, Token);
         Assert.IsEmpty(await judy.SearchMusicAsync("neon", Token), "Removed songs leave the library");
+    }
+
+    [TestMethod]
+    public async Task SoundCloudSongsKeepTheirLabelAndLink()
+    {
+        var song = Path.Combine(_folder.FullName, "harbour.wav");
+        await File.WriteAllBytesAsync(song, MusicSamples.Wav("Harbour Lights", "Gull Choir"), Token);
+        var metadata = new UploadMetadata("Harbour Lights", "Gull Choir", "", 2_000, MusicOrigin.SoundCloud, "https://soundcloud.com/gull-choir/harbour-lights");
+
+        var uploaded = await _owner.UploadMusicAsync(song, metadata, Token);
+        var found = (await _owner.SearchMusicAsync("harbour", Token)).Single();
+
+        Assert.IsTrue(uploaded is { Format: "wav", Origin: MusicOrigin.SoundCloud }, "WAV files upload and keep their SoundCloud label");
+        Assert.IsTrue(found is { Origin: MusicOrigin.SoundCloud, SourceUrl: "https://soundcloud.com/gull-choir/harbour-lights" }, "Search returns the label and link");
+        await _owner.DeleteMusicAsync(uploaded.Id, Token);
+    }
+
+    [TestMethod]
+    public async Task LinksToOtherSitesAreRefused()
+    {
+        var song = Path.Combine(_folder.FullName, "other.mp3");
+        await File.WriteAllBytesAsync(song, MusicSamples.Mp3("Other", "Band"), Token);
+        using var content = new MultipartFormDataContent
+        {
+            { JsonContent.Create(new UploadMetadata("Other", "Band", "", 0, MusicOrigin.SoundCloud, "https://evil.example/x"), options: SocialRules.Json), "metadata" },
+            { new ByteArrayContent(await File.ReadAllBytesAsync(song, Token)), "file", "other.mp3" },
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_server, "api/music")) { Content = content };
+        request.Headers.Authorization = new("Bearer", _owner.Token);
+
+        using var response = await _http.SendAsync(request, Token);
+
+        Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode, "The server checks links too, not only the client");
     }
 
     [TestMethod]

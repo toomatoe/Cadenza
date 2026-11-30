@@ -7,7 +7,8 @@ namespace Cadenza.UnitTests.Fixtures;
 internal static class MusicSamples
 {
     /// <summary>ID3v2.3 title/artist/album, then one MPEG-1 Layer III frame with a Xing header of 1000 frames (26,122 ms).</summary>
-    public static byte[] Mp3(string title, string artist, string album = "")
+    /// <param name="url">When set, a WOAS (official audio source) URL frame.</param>
+    public static byte[] Mp3(string title, string artist, string album = "", string url = "")
     {
         var frames = new List<byte>();
         void TextFrame(string id, string value)
@@ -27,6 +28,17 @@ internal static class MusicSamples
         TextFrame("TIT2", title);
         TextFrame("TPE1", artist);
         TextFrame("TALB", album);
+        if (url.Length > 0)
+        {
+            var link = Encoding.Latin1.GetBytes(url);
+            frames.AddRange(Encoding.ASCII.GetBytes("WOAS"));
+            var linkSize = new byte[4];
+            BinaryPrimitives.WriteInt32BigEndian(linkSize, link.Length);
+            frames.AddRange(linkSize);
+            frames.AddRange(new byte[] { 0, 0 });
+            frames.AddRange(link);
+        }
+
         var tagSize = frames.Count;
         var file = new List<byte>(Encoding.ASCII.GetBytes("ID3"))
         {
@@ -49,7 +61,7 @@ internal static class MusicSamples
     }
 
     /// <summary>FLAC with STREAMINFO (44.1 kHz, 441,000 samples = 10 s) and Vorbis comments.</summary>
-    public static byte[] Flac(string title, string artist)
+    public static byte[] Flac(string title, string artist, string website = "")
     {
         var file = new List<byte>(Encoding.ASCII.GetBytes("fLaC")) { 0x00, 0x00, 0x00, 34 };
         var info = new byte[34];
@@ -58,7 +70,7 @@ internal static class MusicSamples
         info[12] = 0x42;
         BinaryPrimitives.WriteUInt32BigEndian(info.AsSpan(14), 441_000);
         file.AddRange(info);
-        var comments = Comments(title, artist);
+        var comments = Comments(title, artist, website);
         file.Add(0x84);
         file.Add((byte)(comments.Length >> 16));
         file.Add((byte)(comments.Length >> 8));
@@ -84,10 +96,64 @@ internal static class MusicSamples
         return [.. Page(identification, 0), .. Page([.. comment], 0), .. Page(new byte[10], 480_000)];
     }
 
-    private static byte[] Comments(string title, string artist)
+    /// <summary>16-bit stereo WAV at 44.1 kHz with 2 s of silence and a LIST INFO chunk (before or after the samples).</summary>
+    public static byte[] Wav(string title, string artist, bool infoAtEnd = false, string comment = "")
+    {
+        const int ByteRate = 44_100 * 4;
+        var info = new List<byte>(Encoding.ASCII.GetBytes("INFO"));
+        void InfoEntry(string id, string value)
+        {
+            if (value.Length == 0)
+                return;
+
+            var text = Encoding.UTF8.GetBytes(value + "\0");
+            info.AddRange(Encoding.ASCII.GetBytes(id));
+            info.AddRange(BitConverter.GetBytes((uint)text.Length));
+            info.AddRange(text);
+            if (text.Length % 2 == 1)
+                info.Add(0);
+        }
+
+        InfoEntry("INAM", title);
+        InfoEntry("IART", artist);
+        InfoEntry("ICMT", comment);
+        var list = new List<byte>(Encoding.ASCII.GetBytes("LIST"));
+        list.AddRange(BitConverter.GetBytes((uint)info.Count));
+        list.AddRange(info);
+
+        var format = new List<byte>(Encoding.ASCII.GetBytes("fmt "));
+        format.AddRange(BitConverter.GetBytes(16u));
+        format.AddRange(BitConverter.GetBytes((ushort)1));
+        format.AddRange(BitConverter.GetBytes((ushort)2));
+        format.AddRange(BitConverter.GetBytes(44_100u));
+        format.AddRange(BitConverter.GetBytes((uint)ByteRate));
+        format.AddRange(BitConverter.GetBytes((ushort)4));
+        format.AddRange(BitConverter.GetBytes((ushort)16));
+
+        var data = new List<byte>(Encoding.ASCII.GetBytes("data"));
+        data.AddRange(BitConverter.GetBytes((uint)(ByteRate * 2)));
+        data.AddRange(new byte[ByteRate * 2]);
+
+        var body = new List<byte>(Encoding.ASCII.GetBytes("WAVE"));
+        body.AddRange(format);
+        if (!infoAtEnd)
+            body.AddRange(list);
+
+        body.AddRange(data);
+        if (infoAtEnd)
+            body.AddRange(list);
+
+        var file = new List<byte>(Encoding.ASCII.GetBytes("RIFF"));
+        file.AddRange(BitConverter.GetBytes((uint)body.Count));
+        file.AddRange(body);
+
+        return [.. file];
+    }
+
+    private static byte[] Comments(string title, string artist, string website = "")
     {
         var block = new List<byte>(new byte[4]);
-        var entries = new[] { "TITLE=" + title, "ARTIST=" + artist };
+        var entries = website.Length > 0 ? new[] { "TITLE=" + title, "ARTIST=" + artist, "WEBSITE=" + website } : ["TITLE=" + title, "ARTIST=" + artist];
         block.AddRange(BitConverter.GetBytes((uint)entries.Length));
         foreach (var entry in entries)
         {

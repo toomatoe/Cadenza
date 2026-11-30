@@ -18,10 +18,12 @@ public sealed class Track
         bool explicitContent,
         string artworkUrl = "",
         string leadArtist = "",
-        MusicSource source = MusicSource.Spotify)
+        MusicSource source = MusicSource.Spotify,
+        MusicOrigin origin = MusicOrigin.Upload)
     {
         LeadArtist = leadArtist.Length > 0 ? leadArtist : artist;
         Source = source;
+        Origin = origin;
         Id = id;
         Name = name;
         Artist = artist;
@@ -50,7 +52,7 @@ public sealed class Track
 
     public int DurationMs { get; }
 
-    /// <summary>The track's open.spotify.com page.</summary>
+    /// <summary>The track's open.spotify.com page, or for a library song its SoundCloud page (often empty).</summary>
     public string Url { get; }
 
     public bool Explicit { get; }
@@ -61,6 +63,15 @@ public sealed class Track
 
     /// <summary>True for Spotify tracks, which have an open.spotify.com page and can be shared by ID.</summary>
     public bool IsSpotify => Source == MusicSource.Spotify;
+
+    /// <summary>For library songs: where the file came from. Always <see cref="MusicOrigin.Upload"/> for Spotify tracks.</summary>
+    public MusicOrigin Origin { get; }
+
+    /// <summary>A library song downloaded from SoundCloud; shown with a SoundCloud label.</summary>
+    public bool IsSoundCloud => Source == MusicSource.Library && Origin == MusicOrigin.SoundCloud;
+
+    /// <summary>Whether <see cref="Url"/> is a page that can be opened (Spotify, or a SoundCloud song's link).</summary>
+    public bool HasPage => Url.Length > 0 && (IsSpotify || IsSoundCloud);
 
     /// <summary>Duration formatted as m:ss.</summary>
     public string Duration => TimeSpan.FromMilliseconds(DurationMs).ToString(@"m\:ss", CultureInfo.InvariantCulture);

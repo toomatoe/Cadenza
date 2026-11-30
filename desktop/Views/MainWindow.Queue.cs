@@ -41,7 +41,7 @@ public sealed partial class MainWindow
     private void OpenTrack_Click(object sender, RoutedEventArgs e)
     {
         if (((HyperlinkButton)sender).Tag is Track track)
-            OpenOnSpotify(track);
+            OpenTrackPage(track);
     }
 
     private void UpdateQueueLabel()
