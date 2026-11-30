@@ -213,7 +213,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception error) when (error is Win32Exception or InvalidOperationException)
         {
-            Message("Windows couldn't open the Spotify link.", InfoBarSeverity.Warning);
+            Message("Windows couldn't open the link.", InfoBarSeverity.Warning);
         }
     }
 

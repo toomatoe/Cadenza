@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Cadenza.Core.Models;
 using Cadenza.Core.Models.Social;
 using Cadenza.Core.Services.Social;
 
@@ -7,13 +8,18 @@ namespace Cadenza.Core.Services.Music;
 
 /// <summary>
 /// Reads title, artist, album and duration from MP3 (ID3v2 + Xing/CBR), FLAC (STREAMINFO + Vorbis
-/// comments) and Ogg Vorbis files, with no extra libraries. Missing tags fall back to the file name
+/// comments), Ogg Vorbis and WAV (fmt/data + LIST INFO) files, with no extra libraries. A SoundCloud link in the
+/// tags (ID3 WOAS/WOAF/WXXX, or a Vorbis WEBSITE/URL comment) marks the song as from SoundCloud. Missing tags fall back to the file name
 /// ("Artist - Title.mp3"). Only the start and end of the file are read.
 /// </summary>
 public static class MusicFileReader
 {
     private const int HeadBytes = 256 * 1024;
     private const int TailBytes = 64 * 1024;
+    private const string UrlTagPrefix = "url:";
+
+    // Vorbis comment and WAV INFO keys that can hold a link to where the song came from.
+    private static readonly string[] _linkKeys = ["website", "url", "purl", "source"];
 
     private static readonly int[] _mpeg1Bitrates = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
     private static readonly int[] _mpeg2Bitrates = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
@@ -37,10 +43,15 @@ public static class MusicFileReader
         {
             "flac" => ReadFlac(head, tags),
             "ogg" => ReadOgg(head, tail, tags),
+            "wav" => ReadWav(head, tail, tags),
             _ => ReadMp3(head, stream.Length, tags),
         };
 
-        return (WithFallbacks(tags, Path.GetFileNameWithoutExtension(path), duration), format);
+        var metadata = WithFallbacks(tags, Path.GetFileNameWithoutExtension(path), duration);
+        if (FindSoundCloudLink(tags) is { } link)
+            metadata = metadata.WithOrigin(MusicOrigin.SoundCloud, link);
+
+        return (metadata, format);
     }
 
     /// <summary>Uses the tags, filling gaps from a file name like "Artist - Title".</summary>
@@ -123,8 +134,11 @@ public static class MusicFileReader
                 "TALB" => "album",
                 _ => null,
             };
+            var body = frames.Slice(position + 10, size);
             if (key is not null && size > 1)
-                tags.TryAdd(key, DecodeId3Text(frames.Slice(position + 10, size)));
+                tags.TryAdd(key, DecodeId3Text(body));
+            else if (id is "WOAS" or "WOAF" or "WXXX")
+                tags.TryAdd(UrlTagPrefix + id, ReadId3Url(body));
 
             position += 10 + size;
         }
@@ -267,6 +281,89 @@ public static class MusicFileReader
             var equals = comment.IndexOf('=', StringComparison.Ordinal);
             if (equals > 0)
                 tags.TryAdd(comment[..equals].ToLowerInvariant(), comment[(equals + 1)..]);
+        }
+    }
+
+    /// <summary>A SoundCloud track link from the URL tags or link-like comments, if there is one.</summary>
+    private static string? FindSoundCloudLink(Dictionary<string, string> tags) =>
+        tags.Where(tag => tag.Key.StartsWith(UrlTagPrefix, StringComparison.Ordinal) || _linkKeys.Contains(tag.Key, StringComparer.OrdinalIgnoreCase))
+            .Select(tag => SoundCloudLinks.Normalize(tag.Value))
+            .FirstOrDefault(link => link is not null);
+
+    // WOAS/WOAF hold a Latin-1 URL. WXXX starts with an encoding byte and a description; the URL follows it.
+    private static string ReadId3Url(ReadOnlySpan<byte> frame)
+    {
+        var text = Encoding.Latin1.GetString(frame);
+        var start = text.IndexOf("http", StringComparison.OrdinalIgnoreCase);
+        if (start < 0)
+            return "";
+
+        var end = text.IndexOf('\0', start);
+
+        return (end >= 0 ? text[start..end] : text[start..]).Trim();
+    }
+
+    private static int ReadWav(byte[] head, byte[] tail, Dictionary<string, string> tags)
+    {
+        var byteRate = 0L;
+        var duration = 0;
+        var position = 12;
+        while (position + 8 <= head.Length)
+        {
+            var id = head.AsSpan(position, 4);
+            var size = BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(position + 4, 4));
+            var body = position + 8;
+            if (id.SequenceEqual("fmt "u8) && size >= 16 && body + 16 <= head.Length)
+                byteRate = BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(body + 8, 4));
+            else if (id.SequenceEqual("data"u8))
+            {
+                duration = byteRate > 0 ? (int)Math.Min(int.MaxValue, size * 1000L / byteRate) : 0;
+
+                // The samples run past what was read; a LIST chunk after them is found in the tail.
+                break;
+            }
+            else if (id.SequenceEqual("LIST"u8) && body + size <= head.Length)
+                ReadWavInfo(head.AsSpan(body, (int)size), tags);
+
+            // Chunks are padded to an even length.
+            position = (int)Math.Min(int.MaxValue, body + size + (size & 1));
+        }
+
+        for (var i = tail.Length - 12; i >= 0; i--)
+        {
+            if (!tail.AsSpan(i, 4).SequenceEqual("LIST"u8) || !tail.AsSpan(i + 8, 4).SequenceEqual("INFO"u8))
+                continue;
+
+            var size = (int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(i + 4, 4)), (uint)(tail.Length - i - 8));
+            ReadWavInfo(tail.AsSpan(i + 8, size), tags);
+            break;
+        }
+
+        return duration;
+    }
+
+    private static void ReadWavInfo(ReadOnlySpan<byte> list, Dictionary<string, string> tags)
+    {
+        if (list.Length < 4 || !list[..4].SequenceEqual("INFO"u8))
+            return;
+
+        var position = 4;
+        while (position + 8 <= list.Length)
+        {
+            var id = Encoding.ASCII.GetString(list.Slice(position, 4));
+            var size = (int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(list.Slice(position + 4, 4)), (uint)(list.Length - position - 8));
+            var key = id switch
+            {
+                "INAM" => "title",
+                "IART" => "artist",
+                "IPRD" => "album",
+                "ICMT" => "url",
+                _ => null,
+            };
+            if (key is not null)
+                tags.TryAdd(key, Encoding.UTF8.GetString(list.Slice(position + 8, size)).TrimEnd('\0').Trim());
+
+            position += 8 + size + (size & 1);
         }
     }
 

@@ -296,7 +296,8 @@ public sealed class FriendsViewModel : ObservableObject, IAsyncDisposable
         // Library songs have no Spotify ID, so friends get a message pointing them to search instead.
         if (!playing.IsSpotify)
         {
-            await SendAsync(new SendMessageRequest(ChatMessageKind.Text, $"Listen to {playing.Name} by {playing.Artist}. It's in our Cadenza library; search for it.", null));
+            var from = playing.HasPage ? $" (from SoundCloud: {playing.Url})" : "";
+            await SendAsync(new SendMessageRequest(ChatMessageKind.Text, $"Listen to {playing.Name} by {playing.Artist}. It's in our Cadenza library{from}; search for it.", null));
             return false;
         }
 

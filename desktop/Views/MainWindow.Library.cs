@@ -153,7 +153,7 @@ public sealed partial class MainWindow
     private void HeroOpen_Click(object sender, RoutedEventArgs e)
     {
         if (HeroTrack is { } track)
-            OpenOnSpotify(track);
+            OpenTrackPage(track);
     }
 
     private async void UpcomingPlay_Click(object sender, RoutedEventArgs e)

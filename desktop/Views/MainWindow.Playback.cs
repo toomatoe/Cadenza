@@ -141,7 +141,7 @@ public sealed partial class MainWindow
         _playingTrack = track;
         _playbackState = PlaybackState.Loading;
         NowPlayingLabel.Text = track.Name;
-        QueueLabel.Text = track.Artist;
+        QueueLabel.Text = track.IsSoundCloud ? $"{track.Artist} · SoundCloud" : track.Artist;
         NowPlayingImage.Source = ArtworkConverter.GetArtwork(track.ArtworkUrl, NowPlayingArtworkWidth);
         PositionSlider.Maximum = Math.Max(1, track.DurationMs);
         PositionSlider.Value = 0;

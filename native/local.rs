@@ -1,4 +1,4 @@
-//! Plays music files from disk (MP3, FLAC, Ogg Vorbis) with rodio's Symphonia decoder, which
+//! Plays music files from disk (MP3, FLAC, Ogg Vorbis, WAV) with rodio's Symphonia decoder, which
 //! librespot already compiles in. Used for tracks from the shared Cadenza library.
 use super::{Event, INVALID, OK, UNSUPPORTED};
 use rodio::{Decoder, OutputStream, OutputStreamBuilder, Sink};
@@ -134,5 +134,31 @@ mod tests {
             Some(UNSUPPORTED)
         );
         let _ = std::fs::remove_file(text);
+    }
+
+    #[test]
+    fn decodes_wav_files() {
+        // 0.1 s of 16-bit mono silence at 8 kHz.
+        let samples = 800u32;
+        let data = samples * 2;
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&8000u32.to_le_bytes());
+        wav.extend_from_slice(&16000u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data.to_le_bytes());
+        wav.resize(wav.len() + data as usize, 0);
+        let path = std::env::temp_dir().join("cadenza-silence.wav");
+        std::fs::write(&path, &wav).unwrap();
+        let decoded = Decoder::try_from(File::open(&path).unwrap());
+        let _ = std::fs::remove_file(path);
+        assert!(decoded.is_ok());
     }
 }

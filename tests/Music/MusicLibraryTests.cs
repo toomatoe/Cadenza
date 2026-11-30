@@ -112,6 +112,85 @@ public sealed class MusicLibraryTests : IDisposable
         Assert.Contains("mika", track.Album, StringComparison.Ordinal, "Library tracks credit the uploader");
     }
 
+    [TestMethod]
+    public void WavDurationAndInfoTagsAreRead()
+    {
+        var wav = MusicFileReader.Read(Write("take.wav", MusicSamples.Wav("Take One", "Studio Cat")));
+
+        Assert.IsTrue(wav is { Format: "wav", Metadata: { Title: "Take One", Artist: "Studio Cat", DurationMs: 2_000 } }, "WAV duration and INFO tags are read");
+    }
+
+    [TestMethod]
+    public void WavInfoAfterTheSamplesIsRead()
+    {
+        var wav = MusicFileReader.Read(Write("take.wav", MusicSamples.Wav("Take Two", "Studio Cat", infoAtEnd: true)));
+
+        Assert.IsTrue(wav?.Metadata is { Title: "Take Two", Artist: "Studio Cat", DurationMs: 2_000 }, "A LIST INFO chunk after the samples is read");
+    }
+
+    [TestMethod]
+    public void WavIsRecognisedFromItsFirstBytes()
+    {
+        Assert.AreEqual("wav", MusicFormats.Detect("RIFF\0\0\0\0WAVEfmt "u8), "WAV is recognised from its first bytes");
+        Assert.IsNull(MusicFormats.Detect("RIFF\0\0\0\0AVI LIST"u8), "Other RIFF files are refused");
+    }
+
+    [TestMethod]
+    public void ASoundCloudLinkInId3TagsMarksTheSongAsSoundCloud()
+    {
+        var mp3 = MusicFileReader.Read(Write("t.mp3", MusicSamples.Mp3("Night Drive", "Neon Owls", url: "https://soundcloud.com/Neon-Owls/night-drive?si=abc")));
+
+        Assert.AreEqual(MusicOrigin.SoundCloud, mp3?.Metadata.Origin, "A WOAS SoundCloud link marks the song as SoundCloud");
+        Assert.AreEqual("https://soundcloud.com/neon-owls/night-drive", mp3?.Metadata.SourceUrl, "The link is tidied");
+    }
+
+    [TestMethod]
+    public void ASoundCloudLinkInVorbisOrWavCommentsMarksTheSongAsSoundCloud()
+    {
+        var flac = MusicFileReader.Read(Write("t.flac", MusicSamples.Flac("Glass", "Ice Choir", website: "soundcloud.com/ice-choir/glass")));
+        var wav = MusicFileReader.Read(Write("t.wav", MusicSamples.Wav("Take", "Cat", comment: "https://soundcloud.com/cat/take")));
+
+        Assert.AreEqual("https://soundcloud.com/ice-choir/glass", flac?.Metadata.SourceUrl, "A FLAC WEBSITE comment counts");
+        Assert.AreEqual(MusicOrigin.SoundCloud, wav?.Metadata.Origin, "A WAV comment counts");
+    }
+
+    [TestMethod]
+    public void OtherLinksInTagsLeaveTheSongAsAnUpload()
+    {
+        var mp3 = MusicFileReader.Read(Write("t.mp3", MusicSamples.Mp3("Song", "Band", url: "https://example.com/song")));
+
+        Assert.IsTrue(mp3?.Metadata is { Origin: MusicOrigin.Upload, SourceUrl: "" }, "Other links leave the song as an upload");
+    }
+
+    [TestMethod]
+    public void SongLinksMustBeTidySoundCloudLinksOnSoundCloudSongs()
+    {
+        Assert.IsNull(MusicFormats.Validate(new UploadMetadata("A", "B", "", 0, MusicOrigin.SoundCloud, "https://soundcloud.com/b/a")), "A SoundCloud link is fine");
+        Assert.IsNull(MusicFormats.Validate(new UploadMetadata("A", "B", "", 0, MusicOrigin.SoundCloud)), "A SoundCloud song without a link is fine");
+        Assert.IsNotNull(MusicFormats.Validate(new UploadMetadata("A", "B", "", 0, MusicOrigin.SoundCloud, "https://evil.example/a")), "Other sites are refused");
+        Assert.IsNotNull(MusicFormats.Validate(new UploadMetadata("A", "B", "", 0, MusicOrigin.Upload, "https://soundcloud.com/b/a")), "Uploads carry no link");
+        Assert.IsNotNull(MusicFormats.Validate(new UploadMetadata("A", "B", "", 0, (MusicOrigin)7)), "Unknown origins are refused");
+    }
+
+    [TestMethod]
+    public void SoundCloudSongsBecomeTracksWithTheirLinkAndLabel()
+    {
+        var track = new LibraryTrack("abc", "Song", "Band", "", 1000, Mp3, "mika", MusicOrigin.SoundCloud, "https://soundcloud.com/band/song").ToTrack();
+
+        Assert.IsTrue(track.IsSoundCloud, "SoundCloud library songs are labelled SoundCloud");
+        Assert.IsTrue(track.HasPage, "…and can open their page");
+        Assert.AreEqual("https://soundcloud.com/band/song", track.Url, "…which is the SoundCloud link");
+        Assert.AreEqual("SoundCloud · added by mika", track.Album, "Without an album, they say where they came from");
+    }
+
+    [TestMethod]
+    public void PlainLibrarySongsHaveNoPage()
+    {
+        var track = new LibraryTrack("abc", "Song", "Band", "", 1000, Mp3, "mika").ToTrack();
+
+        Assert.IsFalse(track.IsSoundCloud || track.HasPage, "Plain library songs have no label or page");
+    }
+
     private string Write(string name, byte[] bytes)
     {
         var path = Path.Combine(_folder.FullName, name);
