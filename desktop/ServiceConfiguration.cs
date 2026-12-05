@@ -19,6 +19,7 @@ public sealed class ServiceConfiguration : IDisposable
     private static readonly TimeSpan _httpTimeout = TimeSpan.FromSeconds(30);
     private readonly Lazy<RecommendationService> _recommendations;
     private readonly Lazy<SharedLibraryService> _sharedLibrary;
+    private readonly Lazy<SoundCloudImportService> _soundCloudImport;
 
     public ServiceConfiguration()
     {
@@ -33,6 +34,7 @@ public sealed class ServiceConfiguration : IDisposable
         Queue = new ListeningQueue();
         _recommendations = new Lazy<RecommendationService>(() => new RecommendationService(Http, SpotifyApi, DataFolder, TimeProvider.System));
         _sharedLibrary = new Lazy<SharedLibraryService>(() => new SharedLibraryService(DataPath("library-cache")));
+        _soundCloudImport = new Lazy<SoundCloudImportService>(() => new SoundCloudImportService(SharedLibrary, WindowsFiles.RecycleFile));
     }
 
     /// <summary><c>%LOCALAPPDATA%\Cadenza</c>: preferences, caches and local history.</summary>
@@ -63,6 +65,9 @@ public sealed class ServiceConfiguration : IDisposable
 
     /// <summary>The shared Cadenza library (uploads, search, playable files), created on first use.</summary>
     public ISharedLibraryService SharedLibrary => _sharedLibrary.Value;
+
+    /// <summary>Adding SoundCloud downloads from pasted links, created on first use.</summary>
+    public ISoundCloudImportService SoundCloudImport => _soundCloudImport.Value;
 
     /// <summary>A file path inside <see cref="DataFolder"/>.</summary>
     public string DataPath(string fileName) => Path.Combine(DataFolder, fileName);

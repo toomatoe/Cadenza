@@ -20,7 +20,8 @@ librespot-playback = { version = "=0.8.0", default-features = false, features = 
 tokio = { version = "1", features = ["rt-multi-thread", "time", "macros"], optional = true }
 zeroize = { version = "1", optional = true }
 # The rodio librespot already uses, plus its Symphonia decoders (also already compiled in) for library files.
-rodio = { version = "0.21.1", default-features = false, features = ["playback", "mp3", "flac", "vorbis"], optional = true }
+# "wav" adds the small Symphonia RIFF/PCM crates for WAV, the format SoundCloud downloads often come in.
+rodio = { version = "0.21.1", default-features = false, features = ["playback", "mp3", "flac", "vorbis", "wav"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 librespot-playback = { version = "=0.8.0", default-features = false, features = ["rodio-backend", "rustls-tls-webpki-roots"], optional = true }

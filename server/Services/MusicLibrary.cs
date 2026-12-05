@@ -48,7 +48,7 @@ public sealed class MusicLibrary : IMusicLibrary
                 var read = await input.ReadAtLeastAsync(header, HeaderBytes, throwOnEndOfStream: false, cancellationToken);
                 format = MusicFormats.Detect(header.AsSpan(0, read));
                 if (format is null)
-                    throw new SocialRuleException(StatusCodes.Status415UnsupportedMediaType, "Only MP3, FLAC and Ogg Vorbis files can be added.");
+                    throw new SocialRuleException(StatusCodes.Status415UnsupportedMediaType, $"Only {MusicFormats.SupportedNames} files can be added.");
 
                 using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 sha.AppendData(header, 0, read);
