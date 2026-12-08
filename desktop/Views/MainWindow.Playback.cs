@@ -16,6 +16,9 @@ namespace Cadenza.Desktop.Views;
 public sealed partial class MainWindow
 {
     private const int NowPlayingArtworkWidth = 112;
+    private const double RestartThresholdMs = 3000;
+    private const string LibraryTitle = "Your library";
+    private const string SearchResultsTitle = "Search results";
 
     private async void CheckBridge_Click(object sender, RoutedEventArgs e)
     {
@@ -202,11 +205,14 @@ public sealed partial class MainWindow
         if (update.TrackStamp != _playingStamp || _playingTrack is null)
             return;
 
+        // Position ticks arrive about once a second; only redraw the buttons, hero and sprite when the state changes.
+        var stateChanged = _playbackState != update.State;
         _playbackState = update.State;
         if (!_adjustingPosition)
             PositionSlider.Value = Math.Min(update.PositionMs, PositionSlider.Maximum);
 
-        ShowPlayGlyph(update.State is PlaybackState.Playing or PlaybackState.Loading);
+        if (stateChanged)
+            ShowPlayGlyph(update.State is PlaybackState.Playing or PlaybackState.Loading);
         PlaybackLabel.Text = update.State switch
         {
             PlaybackState.Loading => "Loading…",
@@ -243,9 +249,22 @@ public sealed partial class MainWindow
         {
             TrackList.SelectedItem = track;
             _selectedLibraryTrack = track;
-            await PlaybackWorkAsync(ct => PlayTrackAsync(track, ct));
+            var context = ContextFor(track);
+            await PlaybackWorkAsync(ct => PlayFromAsync(context, ct));
         }
     }
+
+    /// <summary>The list on screen that <paramref name="track"/> was started from, so Next carries on through it.</summary>
+    private PlaybackContext ContextFor(Track track) => _view switch
+    {
+        AppView.Library => PlaybackContext.StartingAt(_likedOnly ? LikedSongsTitle : LibraryTitle, LibraryTracks, track),
+        AppView.Search => PlaybackContext.StartingAt(SearchResultsTitle, Tracks, track),
+        AppView.Playlists when _selectedPlaylist is { } playlist => PlaybackContext.StartingAt(playlist.Name, Tracks, track),
+        _ => PlaybackContext.OnlyTrack(track.Name, track)
+    };
+
+    private Task PlayFromAsync(PlaybackContext context, CancellationToken cancellationToken) =>
+        _navigator.PlayAsync(context, PlayTrackAsync, cancellationToken);
 
     private int FindListIndex(DependencyObject element)
     {
@@ -262,8 +281,7 @@ public sealed partial class MainWindow
     {
         try
         {
-            var controller = new QueuePlaybackController(_queue);
-            if (!await controller.PlayAsync(index, PlayTrackAsync, cancellationToken))
+            if (!await _navigator.PlayQueueEntryAsync(index, PlayTrackAsync, cancellationToken))
                 Message("Your listening queue is empty.");
         }
         finally
@@ -300,25 +318,61 @@ public sealed partial class MainWindow
 
         var selected = _view == AppView.Library ? _selectedLibraryTrack : TrackList.SelectedItem as Track;
         if (selected is not null)
-            await PlayTrackAsync(selected, cancellationToken);
+            await PlayFromAsync(ContextFor(selected), cancellationToken);
         else if (_queue.Entries.Count > 0)
             await PlayQueueEntryAsync(0, cancellationToken);
         else
             throw new InvalidOperationException("Choose a track or add one to your queue.");
     }
 
-    private Task PlayNextAsync(CancellationToken cancellationToken) => PlayQueueEntryAsync(0, cancellationToken);
+    /// <summary>Plays the next queue entry, else the next track in the list playback started from.</summary>
+    /// <returns><see langword="false"/> when nothing is left.</returns>
+    private async Task<bool> AdvanceAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _navigator.NextAsync(PlayTrackAsync, cancellationToken);
+        }
+        finally
+        {
+            UpdateQueueLabel();
+            if (_view == AppView.Queue)
+                RenderQueue();
+        }
+    }
+
+    /// <summary>Called when a track ends: carries on quietly, and stops at the end of the list.</summary>
+    private async Task PlayNextAsync(CancellationToken cancellationToken) => await AdvanceAsync(cancellationToken);
 
     private async void Next_Click(object sender, RoutedEventArgs e)
     {
         RecordSkipIfEarly();
-        await PlaybackWorkAsync(PlayNextAsync);
+        await PlaybackWorkAsync(async ct =>
+        {
+            if (await AdvanceAsync(ct))
+                return;
+
+            Message(_navigator.Context is { } context
+                ? $"That's the end of {context.Name}. Add songs to your queue to keep listening."
+                : "Choose a track or add one to your queue.");
+        });
     }
 
-    private async void Stop_Click(object sender, RoutedEventArgs e) => await PlaybackWorkAsync(async ct =>
+    /// <summary>Like Spotify: restarts the track after a few seconds in, otherwise goes back one track.</summary>
+    private async void Previous_Click(object sender, RoutedEventArgs e) => await PlaybackWorkAsync(async ct =>
     {
-        if (EngineReady && _engine is { } engine)
-            await engine.StopAsync(ct);
+        var engine = EngineReady ? _engine : null;
+        if (engine is not null && _playingTrack is not null && PositionSlider.Value > RestartThresholdMs)
+        {
+            await engine.SeekAsync(0, ct);
+            return;
+        }
+
+        if (await _navigator.PreviousAsync(PlayTrackAsync, ct))
+            return;
+
+        if (engine is not null && _playingTrack is not null)
+            await engine.SeekAsync(0, ct);
     });
 
     private void Position_Pressed(object sender, PointerRoutedEventArgs e) => _adjustingPosition = true;
@@ -362,6 +416,7 @@ public sealed partial class MainWindow
         _playingStamp = 0;
         _endedStamp = 0;
         _playbackState = PlaybackState.Stopped;
+        _navigator.Reset();
         if (previous is not null)
             await previous.DisposeAsync();
 

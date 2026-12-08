@@ -19,6 +19,7 @@ public sealed partial class MainWindow
 {
     private const string LikedFilterTag = "Liked";
     private const string LikedSongsTitle = "Liked songs";
+    private const string LikedSongsPlaylistId = "cadenza:liked";
     private const string FilledHeartGlyph = "";
     private const string EmptyHeartGlyph = "";
     private const int UpcomingPreviewCount = 3;
@@ -45,7 +46,6 @@ public sealed partial class MainWindow
     private static readonly Color _fanLabelColor = Color.FromArgb(255, 217, 240, 255);
 
     private readonly List<Track> _librarySnapshot = [];
-    private readonly HashSet<string> _likedTrackIds = [];
     private bool _likedOnly;
     private Track? _selectedLibraryTrack;
 
@@ -55,7 +55,7 @@ public sealed partial class MainWindow
 
     private Track? HeroTrack => _playingTrack ?? _librarySnapshot.FirstOrDefault();
 
-    private bool PlayingTrackLiked => _playingTrack is not null && _likedTrackIds.Contains(_playingTrack.Id);
+    private bool PlayingTrackLiked => _playingTrack is not null && _songs.IsLiked(_playingTrack.Id);
 
     private void RefreshLibrary(bool replaceSnapshot = false)
     {
@@ -65,7 +65,9 @@ public sealed partial class MainWindow
             _librarySnapshot.AddRange(Tracks);
         }
 
-        var visible = _librarySnapshot.Where(track => !_likedOnly || _likedTrackIds.Contains(track.Id)).ToArray();
+        // Liked shows every song liked in Cadenza (kept on this device), not just liked songs that happen
+        // to be in the loaded page of the Spotify library.
+        var visible = _likedOnly ? _songs.Liked.ToArray() : _librarySnapshot.ToArray();
         // Keep unchanged containers and artwork alive when another page arrives. Resetting the
         // collection forces the repeater to rebuild its realized rows during wheel scrolling.
         var common = 0;
@@ -82,7 +84,7 @@ public sealed partial class MainWindow
         LikedTracksChip.Background = AppearanceBrush(_likedOnly ? "Ink" : "GlassSurface");
         LikedTracksChip.Foreground = AppearanceBrush(_likedOnly ? "SolidWindow" : "Ink");
         AutomationProperties.SetHelpText(AllTracksChip, _likedOnly ? "Show all tracks" : "Selected filter");
-        AutomationProperties.SetHelpText(LikedTracksChip, _likedOnly ? "Selected filter" : "Show tracks liked in this session");
+        AutomationProperties.SetHelpText(LikedTracksChip, _likedOnly ? "Selected filter" : "Show songs you liked in Cadenza");
         LikedEmpty.Visibility = ToVisibility(_likedOnly && LibraryTracks.Count == 0);
         RefreshHero();
     }
@@ -100,6 +102,7 @@ public sealed partial class MainWindow
         LikeButton.IsEnabled = _playingTrack is not null;
         LikeGlyph.Glyph = PlayingTrackLiked ? FilledHeartGlyph : EmptyHeartGlyph;
         LikeButton.Foreground = AppearanceBrush(PlayingTrackLiked ? "Accent" : "MutedText");
+        RefreshScore();
     }
 
     private void RefreshUpcoming()
@@ -124,15 +127,19 @@ public sealed partial class MainWindow
         if (_playingTrack is null)
             return;
 
-        if (_likedTrackIds.Add(_playingTrack.Id))
+        if (_songs.ToggleLike(_playingTrack))
         {
             ReactSprite(SpriteGlyph.Heart);
             RecordListening(ListeningEventKind.Liked, _playingTrack);
         }
-        else
-            _likedTrackIds.Remove(_playingTrack.Id);
 
-        RefreshLibrary();
+        if (_likedOnly)
+            RefreshLibrary();
+        else
+            RefreshHero();
+
+        if (ShowingLikedSongs)
+            ShowLikedSongs();
     }
 
     private async void HeroPlay_Click(object sender, RoutedEventArgs e)
@@ -147,7 +154,8 @@ public sealed partial class MainWindow
         }
 
         _selectedLibraryTrack = track;
-        await PlaybackWorkAsync(ct => PlayTrackAsync(track, ct));
+        var context = PlaybackContext.StartingAt(LibraryTitle, LibraryTracks, track);
+        await PlaybackWorkAsync(ct => PlayFromAsync(context, ct));
     }
 
     private void HeroAdd_Click(object sender, RoutedEventArgs e)
@@ -267,13 +275,28 @@ public sealed partial class MainWindow
         return grid;
     }
 
-    private async void LikedSongsCard_Click(object sender, RoutedEventArgs e)
-    {
-        if (_view != AppView.Library)
-            await NavigateAsync(AppView.Library);
+    private async void LikedSongsCard_Click(object sender, RoutedEventArgs e) =>
+        await OpenPlaylistAsync(new Playlist(LikedSongsPlaylistId, LikedSongsTitle, _songs.Liked.Count));
 
-        _likedOnly = true;
-        RefreshLibrary();
+    private bool ShowingLikedSongs => _view == AppView.Playlists && _selectedPlaylist?.Id == LikedSongsPlaylistId;
+
+    /// <summary>Fills the playlist page with Liked songs from this device; no Spotify request.</summary>
+    private void ShowLikedSongs()
+    {
+        var liked = _songs.Liked;
+        Tracks.Clear();
+        foreach (var track in liked)
+        {
+            Tracks.Add(track);
+        }
+
+        PlaylistHeroSubtitle.Text = liked.Count == 1 ? "1 song" : $"{liked.Count} songs";
+        _hasMore = false;
+        MoreButton.Visibility = Visibility.Collapsed;
+        EmptyTitle.Text = "No liked songs yet";
+        EmptyDescription.Text = "Tap the heart in the player to save a song here.";
+        UpdateEmpty();
+        UpdateQueueControls();
     }
 
     private void SetPlaylistFanExpanded(bool expanded)

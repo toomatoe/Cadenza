@@ -40,6 +40,7 @@ public sealed partial class MainWindow
 
     private SpriteProfile _spriteProfile = new();
     private bool _profileInitialized;
+    private bool _windowVisible = true;
 
     private void InitializeProfile()
     {
@@ -54,12 +55,19 @@ public sealed partial class MainWindow
         _profileInitialized = true;
         ApplySpriteProfile();
 
-        // Stop animating while the window is minimised or hidden.
+        // Stop animating while the window is minimised or hidden, and the Settings preview while Settings is closed.
         VisibilityChanged += (_, args) =>
         {
-            SidebarSprite.Suspended = !args.Visible;
-            ProfilePreview.Suspended = !args.Visible;
+            _windowVisible = args.Visible;
+            UpdateSpriteSuspension();
         };
+        UpdateSpriteSuspension();
+    }
+
+    private void UpdateSpriteSuspension()
+    {
+        SidebarSprite.Suspended = !_windowVisible;
+        ProfilePreview.Suspended = !_windowVisible || _view != AppView.Settings;
     }
 
     private void ApplySpriteProfile()

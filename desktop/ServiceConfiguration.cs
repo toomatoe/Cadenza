@@ -1,6 +1,7 @@
 using Cadenza.Core.Interfaces;
 using Cadenza.Core.Models;
 using Cadenza.Core.Services.Catalog;
+using Cadenza.Core.Services.Library;
 using Cadenza.Core.Services.Recommendations;
 using Cadenza.Core.Services.Social;
 using Cadenza.Core.Services.Spotify;
@@ -16,6 +17,7 @@ namespace Cadenza.Desktop;
 public sealed class ServiceConfiguration : IDisposable
 {
     private const string PreferencesFile = "preferences.json";
+    private const string SongsFile = "liked-and-scored-songs.json";
     private static readonly TimeSpan _httpTimeout = TimeSpan.FromSeconds(30);
     private readonly Lazy<RecommendationService> _recommendations;
     private readonly Lazy<SharedLibraryService> _sharedLibrary;
@@ -32,6 +34,7 @@ public sealed class ServiceConfiguration : IDisposable
         Catalog = new CatalogModel();
         CatalogController = new CatalogController(SpotifyApi, Catalog);
         Queue = new ListeningQueue();
+        Songs = new PersonalSongsStore(DataPath(SongsFile), TimeProvider.System);
         _recommendations = new Lazy<RecommendationService>(() => new RecommendationService(Http, SpotifyApi, DataFolder, TimeProvider.System));
         _sharedLibrary = new Lazy<SharedLibraryService>(() => new SharedLibraryService(DataPath("library-cache")));
         _soundCloudImport = new Lazy<SoundCloudImportService>(() => new SoundCloudImportService(SharedLibrary, WindowsFiles.RecycleFile));
@@ -59,6 +62,9 @@ public sealed class ServiceConfiguration : IDisposable
     public CatalogController CatalogController { get; }
 
     public ListeningQueue Queue { get; }
+
+    /// <summary>Songs liked or scored in Cadenza, kept on this device.</summary>
+    public IPersonalSongsStore Songs { get; }
 
     /// <summary>The "For you" service, created on first use.</summary>
     public IRecommendationService Recommendations => _recommendations.Value;

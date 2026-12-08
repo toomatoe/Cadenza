@@ -34,6 +34,7 @@ public sealed partial class PixelSprite : Grid
     private readonly UISettings _uiSettings = new();
     private DispatcherQueueTimer? _timer;
     private WriteableBitmap? _bitmap;
+    private byte[] _pixels = [];
     private int _pixelScale;
     private int _tick;
     private int _reactionStart = -1;
@@ -182,14 +183,19 @@ public sealed partial class PixelSprite : Grid
 
         _lastFrame = frame;
         _lastProfile = _profile;
-        WritePixels(_bitmap, SpriteComposer.Compose(_profile, frame), pixelScale);
+        var size = _bitmap.PixelWidth * _bitmap.PixelHeight * 4;
+        if (_pixels.Length != size)
+            _pixels = new byte[size];
+
+        WritePixels(_bitmap, _pixels, SpriteComposer.Compose(_profile, frame), pixelScale);
     }
 
     /// <summary>Copies 0xAARRGGBB art into the bitmap as premultiplied BGRA, scaled by nearest neighbour.</summary>
-    private static void WritePixels(WriteableBitmap bitmap, uint[] art, int scale)
+    /// <remarks>Reuses <paramref name="bytes"/>: a fresh buffer per frame landed on the large object heap ~5 times a second.</remarks>
+    private static void WritePixels(WriteableBitmap bitmap, byte[] bytes, uint[] art, int scale)
     {
         var width = bitmap.PixelWidth;
-        var bytes = new byte[width * bitmap.PixelHeight * 4];
+        Array.Clear(bytes);
         for (var y = 0; y < SpriteComposer.Height; y++)
         {
             for (var x = 0; x < SpriteComposer.Width; x++)

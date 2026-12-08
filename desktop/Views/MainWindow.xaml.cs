@@ -27,6 +27,8 @@ namespace Cadenza.Desktop.Views;
     Justification = "A WinUI Window is not IDisposable; owned resources are released in OnClosed.")]
 public sealed partial class MainWindow : Window
 {
+    private static readonly TimeSpan _shutdownFlushTimeout = TimeSpan.FromSeconds(2);
+
     private readonly ServiceConfiguration _services;
     private readonly CatalogModel _catalog;
     private readonly HttpClient _http;
@@ -36,6 +38,8 @@ public sealed partial class MainWindow : Window
     private readonly ISpotifyAuth _playbackAuth;
     private readonly ISpotifyApi _spotifyApi;
     private readonly CatalogController _catalogController;
+    private readonly PlaybackNavigator _navigator;
+    private readonly IPersonalSongsStore _songs;
 
     private Preferences _preferences;
     private NativeEngine? _engine;
@@ -69,6 +73,8 @@ public sealed partial class MainWindow : Window
         _catalog = _services.Catalog;
         _catalogController = _services.CatalogController;
         _queue = _services.Queue;
+        _navigator = new PlaybackNavigator(_queue);
+        _songs = _services.Songs;
         Recommendations = new RecommendationsViewModel(() => _services.Recommendations);
         FriendsPage = new FriendsViewModel(
             server => new SocialClient(_http, server),
@@ -92,6 +98,7 @@ public sealed partial class MainWindow : Window
         DiscoverySlider.Value = Math.Round(_preferences.Discovery * 100);
         InitializeAppearance();
         InitializeProfile();
+        InitializeScores();
         UpdateViewSurfaces();
         UpdateQueueLabel();
         RefreshLibrary();
@@ -243,6 +250,14 @@ public sealed partial class MainWindow : Window
         finally
         {
             await FriendsPage.DisposeAsync();
+            try
+            {
+                await _songs.FlushAsync().WaitAsync(_shutdownFlushTimeout);
+            }
+            catch (TimeoutException)
+            {
+                // Likes and scores were already written after each change; this only catches the last one.
+            }
 
             _services.Dispose();
             _lifetime.Dispose();
