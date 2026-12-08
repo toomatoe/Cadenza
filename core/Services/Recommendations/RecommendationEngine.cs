@@ -28,6 +28,14 @@ public sealed class RecommendationEngine
     public const int MaxPerArtist = 2;
     public const int ExplorationSlots = 3;
 
+    /// <summary>Songs fetched per radio run; the next run starts as the last of them plays.</summary>
+    public const int RadioLength = 20;
+    public const int RadioCandidateArtists = 12;
+    public const int RadioProfileSeeds = 2;
+
+    /// <summary>How much the listener's favourites steer radio, relative to the song that just played.</summary>
+    public const double RadioProfileSeedWeight = 0.3;
+
     /// <summary>At most this many picks may come from one favourite artist's neighbours.</summary>
     public const int MaxPerSeed = 5;
 
@@ -107,9 +115,80 @@ public sealed class RecommendationEngine
             }
         }
 
-        var picks = Rerank(scored);
+        var picks = Rerank(scored, ResultCount, MaxPerSeed);
 
         return new RecommendationResult(picks.Select(ToRecommendation).ToArray(), warnings);
+    }
+
+    /// <summary>
+    /// Similar-artist radio for when a list runs out: songs by artists like <paramref name="seed"/>'s, steered
+    /// a little by the listener's favourites. Unlike <see cref="RecommendAsync"/>, songs the listener already
+    /// knows are allowed (radio mixes familiar and new), and one seed may supply every pick.
+    /// </summary>
+    /// <param name="seed">The song that just played; its lead artist is the main seed.</param>
+    /// <param name="profile">The listener's taste; may be empty, then only the seed artist steers.</param>
+    /// <param name="discovery">0 = stay close to familiar artists, 1 = favour new ones.</param>
+    /// <param name="exclude">Track IDs not to play again (this session's list and history).</param>
+    /// <returns>Up to <see cref="RadioLength"/> tracks in play order; empty if nothing similar was found.</returns>
+    public async Task<IReadOnlyList<Track>> RadioAsync(
+        Track seed, TasteProfile profile, double discovery, IReadOnlySet<string> exclude, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(seed);
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(exclude);
+        discovery = Math.Clamp(discovery, 0, 1);
+        var seedArtist = seed.LeadArtist;
+        if (string.IsNullOrWhiteSpace(seedArtist))
+            return [];
+
+        var seedKey = TasteProfile.Key(seedArtist);
+        var seeds = new List<(string Name, double Weight)> { (seedArtist, 1.0) };
+        seeds.AddRange(profile.TopArtists(RadioProfileSeeds + 1)
+            .Where(favourite => TasteProfile.Key(favourite.Name) != seedKey)
+            .Take(RadioProfileSeeds)
+            .Select(favourite => (favourite.Name, favourite.Weight * RadioProfileSeedWeight)));
+        var similarity = await CollectSimilarArtistsAsync(seeds, profile, [], cancellationToken);
+        var candidateArtists = similarity.Values
+            .OrderByDescending(candidate => candidate.Score)
+            .ThenBy(candidate => candidate.Name, StringComparer.Ordinal)
+            .Take(RadioCandidateArtists)
+            .Select(candidate => candidate.Name)
+            .Prepend(seedArtist)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var maxSimilarity = similarity.Values.Select(candidate => candidate.Score).DefaultIfEmpty(0).Max();
+
+        var scored = new List<Scored>();
+        foreach (var artist in candidateArtists)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            IReadOnlyList<Track> found;
+            try
+            {
+                found = await _tracks.FindTracksAsync(artist, cancellationToken);
+            }
+            catch (HttpRequestException)
+            {
+                continue;
+            }
+
+            var artistKey = TasteProfile.Key(artist);
+            similarity.TryGetValue(artistKey, out var similar);
+
+            // The seed artist isn't in the similarity map; give its songs the top similarity so a couple stay in.
+            similar ??= artistKey == seedKey ? new SimilarCandidate(seedArtist, maxSimilarity, seedArtist, maxSimilarity) : null;
+            var accepted = found
+                .Where(track => TasteProfile.Key(track.LeadArtist) == artistKey)
+                .Where(track => track.Id != seed.Id && !exclude.Contains(track.Id) && !profile.RejectedTrackIds.Contains(track.Id))
+                .DistinctBy(track => track.Id)
+                .Take(TracksPerArtist);
+            foreach (var track in accepted)
+            {
+                scored.Add(Score(track, similar, maxSimilarity, profile, discovery, exclude));
+            }
+        }
+
+        return Rerank(scored, RadioLength, maxPerSeed: int.MaxValue).Select(pick => pick.Track).ToArray();
     }
 
     private async Task<Dictionary<string, SimilarCandidate>> CollectSimilarArtistsAsync(
@@ -194,7 +273,7 @@ public sealed class RecommendationEngine
     /// <see cref="MaxPerSeed"/>; then make sure at least <see cref="ExplorationSlots"/> picks are
     /// artists new to the listener. The pick order is the display order.
     /// </summary>
-    private static List<Scored> Rerank(List<Scored> candidates)
+    private static List<Scored> Rerank(List<Scored> candidates, int resultCount, int maxPerSeed)
     {
         var picks = new List<Scored>();
         var perArtist = new Dictionary<string, int>();
@@ -204,7 +283,7 @@ public sealed class RecommendationEngine
             candidate.Score.Total
             - (SameArtistPenalty * perArtist.GetValueOrDefault(candidate.ArtistKey))
             - (candidate.BestSeed is { } seed ? SameSeedPenalty * perSeed.GetValueOrDefault(seed) : 0);
-        while (picks.Count < ResultCount && remaining.Count > 0)
+        while (picks.Count < resultCount && remaining.Count > 0)
         {
             var best = remaining
                 .OrderByDescending(Adjusted)
@@ -212,7 +291,7 @@ public sealed class RecommendationEngine
                 .First();
             remaining.Remove(best);
             if (perArtist.GetValueOrDefault(best.ArtistKey) >= MaxPerArtist ||
-                (best.BestSeed is { } bestSeed && perSeed.GetValueOrDefault(bestSeed) >= MaxPerSeed))
+                (best.BestSeed is { } bestSeed && perSeed.GetValueOrDefault(bestSeed) >= maxPerSeed))
                 continue;
 
             picks.Add(best);
@@ -233,7 +312,7 @@ public sealed class RecommendationEngine
         foreach (var explorer in explorers)
         {
             var weakest = picks.Where(pick => !pick.IsNewArtist).OrderBy(pick => pick.Score.Total).FirstOrDefault();
-            if (weakest is not null && picks.Count >= ResultCount)
+            if (weakest is not null && picks.Count >= resultCount)
                 picks.Remove(weakest);
 
             picks.Add(new Scored(explorer.Track, explorer.Score, explorer.Familiarity, explorer.BestSeed, explored: true));

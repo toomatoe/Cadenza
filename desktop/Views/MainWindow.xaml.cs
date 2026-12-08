@@ -97,6 +97,7 @@ public sealed partial class MainWindow : Window
         RedirectUriBox.Text = _preferences.RedirectUri;
         SpacingBox.Value = _preferences.ArtistSpacing;
         DiscoverySlider.Value = Math.Round(_preferences.Discovery * 100);
+        AutoplayRadioSwitch.IsOn = _preferences.AutoplayRadio;
         InitializeAppearance();
         InitializeProfile();
         InitializeScores();

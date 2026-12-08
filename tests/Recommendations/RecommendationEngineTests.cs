@@ -177,6 +177,68 @@ public sealed class RecommendationEngineTests
         Assert.Contains(item => item.Reason == "Similar to Gamma", result.Items, "Lighter favourites still get suggestions");
     }
 
+    [TestMethod]
+    public async Task RadioPlaysTheSeedArtistAndArtistsLikeThem()
+    {
+        var radio = await _engine.RadioAsync(Song("alpha-9", "Alpha"), EmptyProfile(), Balanced, _none, CancellationToken.None);
+
+        var artists = radio.Select(track => track.LeadArtist).ToHashSet();
+        Assert.Contains("Delta", artists, "Radio plays artists similar to the seed");
+        Assert.Contains("Alpha", artists, "Radio keeps a couple of songs by the seed artist");
+        Assert.DoesNotContain("Zeta", artists, "Artists similar only to someone else aren't played");
+    }
+
+    [TestMethod]
+    public async Task RadioSkipsTheSeedExcludedAndRejectedSongs()
+    {
+        var exclude = new HashSet<string> { "delta-1", "delta-2" };
+
+        var radio = await _engine.RadioAsync(Song("alpha-1", "Alpha"), SampleProfile(), Balanced, exclude, CancellationToken.None);
+
+        var ids = radio.Select(track => track.Id).ToArray();
+        Assert.DoesNotContain("alpha-1", ids, "The song that just played isn't repeated");
+        Assert.DoesNotContain("delta-1", ids, "Excluded songs are skipped");
+        Assert.DoesNotContain("delta-2", ids, "Excluded songs are skipped");
+        Assert.DoesNotContain(track => track.LeadArtist == "Hated", radio, "Artists marked not interested are skipped");
+        Assert.HasCount(ids.Distinct().Count(), ids, "No song plays twice");
+    }
+
+    [TestMethod]
+    public async Task RadioAllowsSongsTheListenerAlreadySaved()
+    {
+        var saved = Enumerable.Range(1, 5).Select(i => Dated(Song($"alpha-{i}", "Alpha"), i)).ToArray();
+        var profile = TasteProfile.Build(Inputs(saved, [], []), Now);
+
+        var radio = await _engine.RadioAsync(Song("alpha-9", "Alpha"), profile, Balanced, _none, CancellationToken.None);
+
+        Assert.Contains(track => track.LeadArtist == "Alpha", radio, "Radio mixes in songs the listener already saved");
+    }
+
+    [TestMethod]
+    public async Task RadioForAnArtistWithNoNeighboursStillPlaysThatArtist()
+    {
+        var radio = await _engine.RadioAsync(Song("lonely-9", "Lonely"), EmptyProfile(), Balanced, _none, CancellationToken.None);
+
+        Assert.IsNotEmpty(radio, "Radio falls back to the seed artist");
+        Assert.IsTrue(radio.All(track => track.LeadArtist == "Lonely"), "Only the seed artist is known");
+    }
+
+    [TestMethod]
+    public async Task RadioIsBoundedAndSpreadAcrossArtists()
+    {
+        var neighbours = Enumerable.Range(1, 30).Select(i => new SimilarArtist($"N{i}", $"n{i}", 1.0 - (i * 0.02))).ToArray();
+        var engine = new RecommendationEngine(
+            new FakeSimilarArtistProvider(new Dictionary<string, SimilarArtist[]> { ["Alpha"] = neighbours }),
+            new FakeTrackResolver());
+
+        var radio = await engine.RadioAsync(Song("alpha-9", "Alpha"), EmptyProfile(), Balanced, _none, CancellationToken.None);
+
+        Assert.HasCount(RecommendationEngine.RadioLength, radio, "Radio fills one full run");
+        Assert.IsTrue(
+            radio.GroupBy(track => track.LeadArtist).All(group => group.Count() <= RecommendationEngine.MaxPerArtist),
+            "At most two songs per artist");
+    }
+
     private static double NewShareOfTop(RecommendationResult result) =>
         result.Items.Take(4).Count(item => item.Shelf != RecommendationShelf.DeeperCuts) / 4.0;
 
@@ -190,6 +252,8 @@ public sealed class RecommendationEngineTests
 
         return TasteProfile.Build(inputs, Now);
     }
+
+    private static TasteProfile EmptyProfile() => TasteProfile.Build(Inputs([], [], []), Now);
 
     /// <summary>One favourite with many saved tracks must not take over the list.</summary>
     private static async Task<RecommendationResult> RecommendForOneHeavyFavouriteAsync()

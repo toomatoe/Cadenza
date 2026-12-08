@@ -20,6 +20,15 @@ public sealed class SettingsTests : UiTestBase
     }
 
     [TestMethod]
+    public void RadioWhenAListEndsIsOnByDefault()
+    {
+        var radio = App.ById("AutoplayRadioSwitch");
+        var toggle = (TogglePattern)radio.GetCurrentPattern(TogglePattern.Pattern);
+
+        Assert.AreEqual(ToggleState.On, toggle.Current.ToggleState, "Similar-song radio is on unless turned off");
+    }
+
+    [TestMethod]
     public void CompanionListIncludesEveryAnimal()
     {
         var species = App.ById("SpeciesBox");

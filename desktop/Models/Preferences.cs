@@ -13,6 +13,7 @@ namespace Cadenza.Desktop.Models;
 /// <param name="Discovery">The "For you" discovery dial: 0 sticks to known artists, 1 favours new ones.</param>
 /// <param name="FriendsServer">Cadenza Friends server address; empty until you join.</param>
 /// <param name="AutoQueueGifts">Add friends' queue gifts straight to Up next instead of asking.</param>
+/// <param name="AutoplayRadio">When a list runs out, keep playing songs by similar artists.</param>
 public sealed record Preferences(
     string ClientId = "",
     int ArtistSpacing = 2,
@@ -22,4 +23,5 @@ public sealed record Preferences(
     SpriteProfile? Sprite = null,
     double Discovery = 0.3,
     string FriendsServer = "",
-    bool AutoQueueGifts = false);
+    bool AutoQueueGifts = false,
+    bool AutoplayRadio = true);

@@ -29,6 +29,9 @@ public sealed class PlaybackNavigator
 
     public bool CanGoBack => _history.Count > 0;
 
+    /// <summary>Songs played before <see cref="Current"/>, oldest first (at most <see cref="HistoryLimit"/>).</summary>
+    public IReadOnlyList<Track> History => _history;
+
     /// <summary>Plays <paramref name="context"/>'s current track and makes it the list Next continues through.</summary>
     public async Task PlayAsync(PlaybackContext context, Func<Track, CancellationToken, Task> load, CancellationToken cancellationToken)
     {

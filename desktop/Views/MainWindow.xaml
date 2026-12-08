@@ -498,6 +498,8 @@
                                 <TextBlock Text="Queue preferences" Style="{StaticResource SectionTitleStyle}"/>
                                 <NumberBox x:Name="SpacingBox" Header="Artist spacing when shuffling" Minimum="0" Maximum="10" Value="2" SpinButtonPlacementMode="Inline" HorizontalAlignment="Left" MinWidth="220"/>
                                 <TextBlock Text="Try to leave this many tracks between the same lead artist. If that is impossible, spacing is relaxed. All tracks remain in the queue." TextWrapping="Wrap" Foreground="{ThemeResource MutedText}"/>
+                                <ToggleSwitch x:Name="AutoplayRadioSwitch" Header="When a list ends" OffContent="Stop playing" OnContent="Keep playing similar songs" IsOn="True" Toggled="AutoplayRadio_Toggled" AutomationProperties.Name="Keep playing similar songs when a list ends"/>
+                                <TextBlock Text="Plays songs by artists like the last one, using your Spotify connection. Takes effect straight away." TextWrapping="Wrap" Foreground="{ThemeResource MutedText}"/>
                                 <Button Content="Save preferences" Click="SavePreferences_Click" CornerRadius="22" Padding="20,10"/>
                             </StackPanel>
                         </Border>

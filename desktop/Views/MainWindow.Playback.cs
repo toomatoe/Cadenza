@@ -85,10 +85,11 @@ public sealed partial class MainWindow
             if (ReferenceEquals(_playbackOperation, operation))
                 _playbackOperation = null;
 
+            PrefetchRadioIfNeeded();
             if (_advanceAfterOperation && !_closing)
             {
                 _advanceAfterOperation = false;
-                _ = PlaybackWorkAsync(PlayNextAsync);
+                _ = AdvanceOrRadioAsync(userAsked: false);
             }
         }
     }
@@ -234,7 +235,7 @@ public sealed partial class MainWindow
             if (_playbackBusy)
                 _advanceAfterOperation = true;
             else
-                _ = PlaybackWorkAsync(PlayNextAsync);
+                _ = AdvanceOrRadioAsync(userAsked: false);
         }
     }
 
@@ -345,21 +346,10 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>Called when a track ends: carries on quietly, and stops at the end of the list.</summary>
-    private async Task PlayNextAsync(CancellationToken cancellationToken) => await AdvanceAsync(cancellationToken);
-
     private async void Next_Click(object sender, RoutedEventArgs e)
     {
         RecordSkipIfEarly();
-        await PlaybackWorkAsync(async ct =>
-        {
-            if (await AdvanceAsync(ct))
-                return;
-
-            Message(_navigator.Context is { } context
-                ? $"That's the end of {context.Name}. Add songs to your queue to keep listening."
-                : "Choose a track or add one to your queue.");
-        });
+        await AdvanceOrRadioAsync(userAsked: true);
     }
 
     /// <summary>Like Spotify: restarts the track after a few seconds in, otherwise goes back one track.</summary>
@@ -412,6 +402,7 @@ public sealed partial class MainWindow
     private async Task ResetPlaybackAsync()
     {
         _playbackOperation?.Cancel();
+        CancelRadio();
         _advanceAfterOperation = false;
         var previous = _engine;
         _engine = null;
