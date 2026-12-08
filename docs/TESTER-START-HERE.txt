@@ -16,8 +16,9 @@ If Windows reports a missing Visual C++ runtime dependency, install Microsoft's
 supported x64 Visual C++ Redistributable:
 https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/
 
-Early builds are unsigned and Windows may warn or block them. Only run a build
-from the release you intended to download; do not disable Windows security.
+If Windows warns about an unknown publisher, the build isn't code-signed yet:
+choose More info, then Run anyway. Only do this for a build from the release
+you meant to download, and don't turn off Windows security.
 
 Open Settings and select Connect Spotify; there is nothing to set up. Your Spotify
 account must be on Cadenza's tester list (ask the person who sent you Cadenza).

@@ -1,7 +1,8 @@
 param(
     [string]$Version = '0.1.0',
     [string]$PublishDirectory = '',
-    [switch]$InstallCompiler
+    [switch]$InstallCompiler,
+    [switch]$Sign
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -30,7 +31,13 @@ if (-not (Test-Path -LiteralPath $compiler)) {
 }
 $outputDirectory = Join-Path $workspaceDirectory 'artifacts'
 $fileVersion = ($Version -split '-')[0]
-& $compiler "/DAppVersion=$Version" "/DFileVersion=$fileVersion" "/DSourceDir=$publishPath" "/DOutputDir=$outputDirectory" (Join-Path $workspaceDirectory 'installer/Cadenza.iss')
+[string[]]$signArguments = @()
+if ($Sign) {
+    # Inno Setup runs this for the installer and the uninstaller it embeds; $q is a quote and $f the file to sign.
+    $signScript = Join-Path $PSScriptRoot 'Sign-Files.ps1'
+    $signArguments = @('/DSign', ('/Scadenza=powershell.exe -NoProfile -ExecutionPolicy Bypass -File $q' + $signScript + '$q $f'))
+}
+& $compiler @signArguments "/DAppVersion=$Version" "/DFileVersion=$fileVersion" "/DSourceDir=$publishPath" "/DOutputDir=$outputDirectory" (Join-Path $workspaceDirectory 'installer/Cadenza.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
 $installerFile = Join-Path $outputDirectory 'Cadenza-Setup.exe'
 if (-not (Test-Path -LiteralPath $installerFile)) { throw 'Installer output missing.' }
