@@ -77,6 +77,7 @@ public sealed class RecommendationService : IRecommendationService, IDisposable
     {
         // History is written in the background; give a pending write a moment to land before exit.
         _history?.Flush(_flushTimeout);
+        _artistTracks?.Flush(_flushTimeout);
         _similarArtists?.Dispose();
     }
 

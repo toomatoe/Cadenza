@@ -19,6 +19,8 @@ public sealed class CachedTrackResolver : ITrackResolver
     private readonly Func<DateTimeOffset> _clock;
     private readonly Lock _lock = new();
     private Dictionary<string, Entry> _entries = [];
+    private Task _writer = Task.CompletedTask;
+    private bool _writePending;
 
     /// <param name="path">JSON cache file, or null to cache in memory only.</param>
     public CachedTrackResolver(ITrackResolver inner, string? path, Func<DateTimeOffset>? clock = null)
@@ -82,19 +84,46 @@ public sealed class CachedTrackResolver : ITrackResolver
         }
     }
 
+    /// <summary>Waits for a pending cache write (tests, and app shutdown).</summary>
+    public void Flush(TimeSpan timeout)
+    {
+        Task writer;
+        lock (_lock)
+            writer = _writer;
+
+        writer.Wait(timeout);
+    }
+
+    /// <summary>
+    /// Schedules a background write; called under <see cref="_lock"/>. A refresh looks up ~20 artists, so writes
+    /// coalesce into one in flight plus one queued, instead of rewriting the whole file on the UI thread each time.
+    /// </summary>
     private void Save()
     {
-        if (_path is null)
+        if (_path is null || _writePending)
             return;
+
+        _writePending = true;
+        _writer = _writer.ContinueWith(_ => WriteLatest(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+    }
+
+    private void WriteLatest()
+    {
+        string json;
+        lock (_lock)
+        {
+            _writePending = false;
+            json = JsonSerializer.Serialize(_entries);
+        }
 
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             var temporary = _path + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(_entries));
-            File.Move(temporary, _path, overwrite: true);
+            File.WriteAllText(temporary, json);
+            File.Move(temporary, _path!, overwrite: true);
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // Only an optimisation; the next refresh searches again.
         }
