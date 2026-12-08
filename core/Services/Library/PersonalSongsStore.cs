@@ -29,6 +29,9 @@ public sealed class PersonalSongsStore : IPersonalSongsStore
     private readonly Lock _gate = new();
     private readonly Dictionary<string, SavedSong> _songs = new(StringComparer.Ordinal);
 
+    // One Track per unchanged song, so a rebuilt Liked list hands the UI the same objects and its
+    // reference-based list reuse (and PlaybackContext.StartingAt) keeps working after a like or score.
+    private readonly Dictionary<string, (SavedSong Song, Track Track)> _tracks = new(StringComparer.Ordinal);
     private Track[]? _liked;
     private SavedSong[]? _all;
 
@@ -56,7 +59,7 @@ public sealed class PersonalSongsStore : IPersonalSongsStore
                 _liked ??= _songs.Values
                     .Where(song => song.LikedAt is not null)
                     .OrderByDescending(song => song.LikedAt)
-                    .Select(song => song.ToTrack())
+                    .Select(TrackFor)
                     .ToArray();
 
                 return _liked;
@@ -202,6 +205,20 @@ public sealed class PersonalSongsStore : IPersonalSongsStore
     {
         _liked = null;
         _all = null;
+        foreach (var id in _tracks.Keys.Where(id => !_songs.ContainsKey(id)).ToArray())
+            _tracks.Remove(id);
+    }
+
+    // Called under _gate.
+    private Track TrackFor(SavedSong song)
+    {
+        if (_tracks.TryGetValue(song.Id, out var cached) && ReferenceEquals(cached.Song, song))
+            return cached.Track;
+
+        var track = song.ToTrack();
+        _tracks[song.Id] = (song, track);
+
+        return track;
     }
 
     // Called under _gate. SavedSong is immutable, so the snapshot array can be serialized off this thread.
@@ -284,9 +301,27 @@ public sealed class PersonalSongsStore : IPersonalSongsStore
                 _songs.TryAdd(song.Id, song);
             }
         }
-        catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException)
+        catch (JsonException)
+        {
+            // Keep the unreadable file instead of letting the next like overwrite every saved like and score.
+            _songs.Clear();
+            SetAside(_path);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             _songs.Clear();
+        }
+    }
+
+    private void SetAside(string path)
+    {
+        try
+        {
+            File.Move(path, $"{path}.unreadable-{_clock.GetUtcNow():yyyyMMdd-HHmmss}", overwrite: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Couldn't move it; it will be replaced on the next change, as before.
         }
     }
 

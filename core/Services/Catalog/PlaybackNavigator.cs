@@ -62,17 +62,41 @@ public sealed class PlaybackNavigator
     }
 
     /// <summary>Plays the next queue entry, else the next track in <see cref="Context"/>.</summary>
+    /// <remarks>
+    /// A track that fails to load (not a cancellation) is stepped over before the error is rethrown, so the
+    /// next Next moves on instead of retrying the same broken track forever. Current and history stay put.
+    /// </remarks>
     /// <returns><see langword="false"/> when there is nothing left to play.</returns>
     public async Task<bool> NextAsync(Func<Track, CancellationToken, Task> load, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(load);
         if (_queue.Entries.Count > 0)
-            return await PlayQueueEntryAsync(0, load, cancellationToken);
+        {
+            var head = _queue.Entries[0];
+            try
+            {
+                return await PlayQueueEntryAsync(0, load, cancellationToken);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                _queue.Consume(head.Id);
+                throw;
+            }
+        }
 
         if (Context?.PeekNext is not { } next)
             return false;
 
-        await load(next, cancellationToken);
+        try
+        {
+            await load(next, cancellationToken);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Context.Advance();
+            throw;
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         Context.Advance();
         MoveTo(next);
@@ -108,7 +132,8 @@ public sealed class PlaybackNavigator
 
     private void MoveTo(Track track)
     {
-        if (Current is not null)
+        // Replaying the song that's already on shouldn't make Previous go "back" to the same song.
+        if (Current is not null && !ReferenceEquals(Current, track))
         {
             _history.Add(Current);
             if (_history.Count > HistoryLimit)

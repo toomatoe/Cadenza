@@ -215,13 +215,8 @@ public sealed partial class FileLog : IAppLog
         var isNewFile = !File.Exists(path);
         using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
         {
-            var dropped = Interlocked.Exchange(ref _dropped, 0);
-            if (dropped > 0)
-            {
-                var notice = Line(_timeProvider.GetLocalNow(), LevelWarn, $"{dropped} log entries were dropped because the queue was full");
-                if (!TryAppend(stream, notice, path))
-                    return;
-            }
+            if (!TryAppendDropped(stream, path))
+                return;
 
             while (_queue.TryPeek(out var entry) && Path.Combine(_folder, FileNameFor(entry.Time)) == path)
             {
@@ -230,10 +225,27 @@ public sealed partial class FileLog : IAppLog
                 if (!TryAppend(stream, Format(entry), path))
                     return;
             }
+
+            // Entries dropped while this batch was written would otherwise wait for a later batch that may never come.
+            if (!TryAppendDropped(stream, path))
+                return;
         }
 
         if (isNewFile || !_pruned)
             Prune();
+    }
+
+    /// <summary>Writes one line counting entries dropped since the last notice, if any.</summary>
+    /// <returns><see langword="false"/> once the file is full.</returns>
+    private bool TryAppendDropped(FileStream stream, string path)
+    {
+        var dropped = Interlocked.Exchange(ref _dropped, 0);
+        if (dropped == 0)
+            return true;
+
+        var notice = Line(_timeProvider.GetLocalNow(), LevelWarn, $"{dropped} log entries were dropped because the queue was full");
+
+        return TryAppend(stream, notice, path);
     }
 
     /// <returns><see langword="false"/> once the file is full; the final "log full" line has then been written.</returns>

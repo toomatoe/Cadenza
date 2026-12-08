@@ -140,6 +140,9 @@ public sealed partial class MainWindow
     /// <summary>Updates the player bar once the engine has accepted a track (Spotify or library file).</summary>
     private void ShowLoadedTrack(NativeEngine engine, Track track, uint stamp)
     {
+        // The user already moved on: an end-of-track advance queued while this track loaded belongs to the
+        // old track, and running it now would skip this one.
+        _advanceAfterOperation = false;
         _playingStamp = stamp;
         _playingTrack = track;
         _playbackState = PlaybackState.Loading;
@@ -362,7 +365,8 @@ public sealed partial class MainWindow
     /// <summary>Like Spotify: restarts the track after a few seconds in, otherwise goes back one track.</summary>
     private async void Previous_Click(object sender, RoutedEventArgs e) => await PlaybackWorkAsync(async ct =>
     {
-        var engine = EngineReady ? _engine : null;
+        // Restart only a track that is still going; once it has ended or failed, Previous goes back a track.
+        var engine = EngineReady && _playbackState is PlaybackState.Playing or PlaybackState.Paused ? _engine : null;
         if (engine is not null && _playingTrack is not null && PositionSlider.Value > RestartThresholdMs)
         {
             await engine.SeekAsync(0, ct);

@@ -61,11 +61,27 @@ public sealed class CachedTrackResolver : ITrackResolver
 
     public void Clear()
     {
+        // The delete runs on the writer chain, after any write already queued, so a pending write can't
+        // bring the cache back once it's been cleared.
         lock (_lock)
         {
             _entries = [];
-            if (_path is not null && File.Exists(_path))
-                File.Delete(_path);
+            if (_path is null)
+                return;
+
+            _writer = _writer.ContinueWith(_ => DeleteFile(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
+    }
+
+    private void DeleteFile()
+    {
+        try
+        {
+            File.Delete(_path!);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Only a cache; a stale file just means a few searches are skipped until entries expire.
         }
     }
 

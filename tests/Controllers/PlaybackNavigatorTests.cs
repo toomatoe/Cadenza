@@ -79,27 +79,47 @@ public sealed class PlaybackNavigatorTests
     }
 
     [TestMethod]
-    public async Task FailedNextFromTheContextLeavesStateUnchanged()
+    public async Task FailedNextFromTheContextStepsOverTheBrokenTrack()
     {
         var tracks = Songs(4);
         var queue = new ListeningQueue();
         var navigator = await TwoTracksInAsync(tracks, queue);
-        var before = Snapshot(navigator, queue);
+        var current = navigator.Current;
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => navigator.NextAsync(_failingLoad, CancellationToken.None), "Failed next reports the error");
+        var loaded = new List<Track>();
+        var played = await navigator.NextAsync(Record(loaded), CancellationToken.None);
 
-        await AssertUnchangedAsync(before, navigator, queue, tracks);
+        Assert.AreSame(tracks[1], current, "Two tracks in, the second is playing");
+        Assert.IsTrue(played, "The next Next plays the track after the broken one");
+        CollectionAssert.AreEqual(new[] { tracks[3] }, loaded, "The broken track is not retried");
+        Assert.AreSame(tracks[1], await PeekPreviousAsync(navigator), "The broken track never enters history");
     }
 
     [TestMethod]
-    public async Task FailedNextFromTheQueueLeavesStateUnchanged()
+    public async Task FailedNextFromTheQueueDropsTheBrokenEntryAndKeepsTheTrackPlaying()
     {
-        var (navigator, queue, tracks) = await StartedNavigatorAsync();
-        var before = Snapshot(navigator, queue);
+        var (navigator, queue, _) = await StartedNavigatorAsync();
+        var current = navigator.Current;
+        var head = queue.Entries[0].Id;
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => navigator.NextAsync(_failingLoad, CancellationToken.None), "Failed next reports the error");
 
-        await AssertUnchangedAsync(before, navigator, queue, tracks);
+        Assert.IsFalse(queue.Entries.Any(entry => entry.Id == head), "The broken queue entry is dropped so Next can move on");
+        Assert.AreSame(current, navigator.Current, "Current is unchanged");
+    }
+
+    [TestMethod]
+    public async Task ReplayingTheCurrentTrackDoesNotAddItToHistory()
+    {
+        var tracks = Songs(3);
+        var navigator = new PlaybackNavigator(new ListeningQueue());
+        await navigator.PlayAsync(new PlaybackContext(ContextName, tracks, 0), _noOp, CancellationToken.None);
+        await navigator.PlayAsync(new PlaybackContext(ContextName, tracks, 1), _noOp, CancellationToken.None);
+
+        await navigator.PlayAsync(new PlaybackContext(ContextName, tracks, 1), _noOp, CancellationToken.None);
+
+        Assert.AreSame(tracks[0], await PeekPreviousAsync(navigator), "Previous goes to the song before, not the same song again");
     }
 
     [TestMethod]

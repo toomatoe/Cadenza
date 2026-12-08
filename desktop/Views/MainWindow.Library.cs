@@ -67,7 +67,7 @@ public sealed partial class MainWindow
 
         // Liked shows every song liked in Cadenza (kept on this device), not just liked songs that happen
         // to be in the loaded page of the Spotify library.
-        var visible = _likedOnly ? _songs.Liked.ToArray() : _librarySnapshot.ToArray();
+        var visible = _likedOnly ? _songs.Liked.Take(CatalogModel.ItemLimit).ToArray() : _librarySnapshot.ToArray();
         // Keep unchanged containers and artwork alive when another page arrives. Resetting the
         // collection forces the repeater to rebuild its realized rows during wheel scrolling.
         var common = 0;
@@ -154,7 +154,7 @@ public sealed partial class MainWindow
         }
 
         _selectedLibraryTrack = track;
-        var context = PlaybackContext.StartingAt(LibraryTitle, LibraryTracks, track);
+        var context = PlaybackContext.StartingAt(_likedOnly ? LikedSongsTitle : LibraryTitle, LibraryTracks, track);
         await PlaybackWorkAsync(ct => PlayFromAsync(context, ct));
     }
 
@@ -285,7 +285,7 @@ public sealed partial class MainWindow
     {
         var liked = _songs.Liked;
         Tracks.Clear();
-        foreach (var track in liked)
+        foreach (var track in liked.Take(CatalogModel.ItemLimit))
         {
             Tracks.Add(track);
         }
@@ -295,6 +295,9 @@ public sealed partial class MainWindow
         MoreButton.Visibility = Visibility.Collapsed;
         EmptyTitle.Text = "No liked songs yet";
         EmptyDescription.Text = "Tap the heart in the player to save a song here.";
+        if (liked.Count > CatalogModel.ItemLimit)
+            Message($"Showing your {CatalogModel.ItemLimit} most recent liked songs to keep memory use bounded.");
+
         UpdateEmpty();
         UpdateQueueControls();
     }

@@ -59,6 +59,7 @@ public sealed partial class MainWindow : Window
     private bool _hasMore;
     private bool _signingIn;
     private bool _closing;
+    private bool _crashNoticeOpen;
     private int _generation;
     private Playlist? _selectedPlaylist;
 
@@ -140,14 +141,25 @@ public sealed partial class MainWindow : Window
     /// <summary>Tells the user once if Cadenza crashed last time, and where the report is.</summary>
     private void ReportPreviousCrash()
     {
-        var unseen = App.Crashes.FindUnseen();
-        if (unseen.Count == 0)
+        if (App.Crashes.FindUnseen().Count == 0)
             return;
 
-        App.Crashes.MarkSeen();
         Message(
             "Cadenza closed unexpectedly last time. A crash report was saved on this PC; open it from Settings > Open logs and crash reports.",
             InfoBarSeverity.Warning);
+
+        // Marked seen only once the user closes this notice; if another notice replaces it, it shows again next launch.
+        _crashNoticeOpen = true;
+        Notice.Closed += CrashNotice_Closed;
+    }
+
+    private void CrashNotice_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        Notice.Closed -= CrashNotice_Closed;
+        if (_crashNoticeOpen)
+            App.Crashes.MarkSeen();
+
+        _crashNoticeOpen = false;
     }
 
     private void OpenDiagnostics_Click(object sender, RoutedEventArgs e)
@@ -177,6 +189,7 @@ public sealed partial class MainWindow : Window
         if (_closing)
             return;
 
+        _crashNoticeOpen = false;
         Notice.Message = text;
         Notice.Severity = severity;
         Notice.IsOpen = true;

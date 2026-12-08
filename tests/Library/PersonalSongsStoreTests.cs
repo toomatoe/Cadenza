@@ -171,6 +171,23 @@ public sealed class PersonalSongsStoreTests
         var store = new PersonalSongsStore(FilePath, _clock);
 
         Assert.IsEmpty(store.All, "A corrupt file starts empty");
+        Assert.IsFalse(File.Exists(FilePath), "The unreadable file is moved out of the way");
+        Assert.HasCount(1, Directory.GetFiles(_directory, "personal-songs.json.unreadable-*"), "The unreadable file is kept for recovery");
+    }
+
+    [TestMethod]
+    public void UnchangedLikedSongsKeepTheSameTrackObjects()
+    {
+        var store = new PersonalSongsStore(path: null, _clock);
+        Like(store, "a");
+        Like(store, "b");
+        var before = store.Liked;
+
+        Like(store, "c");
+        var after = store.Liked;
+
+        Assert.AreSame(before[0], after[1], "Song b is the same object after another like");
+        Assert.AreSame(before[1], after[2], "Song a is the same object after another like");
     }
 
     [TestMethod]
