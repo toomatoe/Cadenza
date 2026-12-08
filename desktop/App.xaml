@@ -44,7 +44,8 @@
                         <GradientStop Color="#0086BDEE" Offset="1" />
                     </RadialGradientBrush>
                     <SolidColorBrush x:Key="GlassSurface" Color="#66FFFFFF" />
-                    <AcrylicBrush x:Key="PlaylistFanSurface" TintColor="#F4F8FF" TintOpacity="0.55" TintLuminosityOpacity="0.75" FallbackColor="#E7EDF7" />
+                    <!-- Not acrylic: these cards sit inside the scrolling library, and in-app acrylic re-blurs every frame while they move. -->
+                    <SolidColorBrush x:Key="PlaylistFanSurface" Color="#EBF1F8FF" />
                     <SolidColorBrush x:Key="PlaylistCaption" Color="#E6F4F8FF" />
                     <SolidColorBrush x:Key="GlassEdge" Color="#D6FFFFFF" />
                     <SolidColorBrush x:Key="CaptionBand" Color="#4DFFFFFF" />
@@ -63,7 +64,7 @@
                     <RadialGradientBrush x:Key="GlowHighlight" Center="0.92,0.3" GradientOrigin="0.92,0.3" RadiusX="0.45" RadiusY="0.6"><GradientStop Color="#14FFFFFF" Offset="0" /><GradientStop Color="#00FFFFFF" Offset="1" /></RadialGradientBrush>
                     <RadialGradientBrush x:Key="GlowLower" Center="0.5,1" GradientOrigin="0.5,1" RadiusX="0.5" RadiusY="0.55"><GradientStop Color="#334A8EDB" Offset="0" /><GradientStop Color="#004A8EDB" Offset="1" /></RadialGradientBrush>
                     <SolidColorBrush x:Key="GlassSurface" Color="#182D3F58" />
-                    <AcrylicBrush x:Key="PlaylistFanSurface" TintColor="#202B3C" TintOpacity="0.65" TintLuminosityOpacity="0.65" FallbackColor="#202B3C" />
+                    <SolidColorBrush x:Key="PlaylistFanSurface" Color="#EB202B3C" />
                     <SolidColorBrush x:Key="PlaylistCaption" Color="#E6202B3C" />
                     <SolidColorBrush x:Key="GlassEdge" Color="#506F829B" />
                     <SolidColorBrush x:Key="CaptionBand" Color="Transparent" />

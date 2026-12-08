@@ -32,6 +32,7 @@ public sealed partial class MainWindow
         _hasMore = false;
         _catalogController.ResetTracks();
         SettingsPanel.Visibility = ToVisibility(_view == AppView.Settings);
+        UpdateSpriteSuspension();
         UpdateNav();
         UpdateViewSurfaces();
         QueueTools.Visibility = ToVisibility(_view == AppView.Queue);
@@ -116,8 +117,6 @@ public sealed partial class MainWindow
 
         UpdatePinnedPlaylists();
         RefreshPlaylistDeck();
-        if (_view == AppView.Library)
-            ScrollLibraryToTop();
     }
 
     private void UpdatePinnedPlaylists() => SidebarPlaylists.Visibility = ToVisibility(PinnedPlaylists.Count > 0);
@@ -150,6 +149,9 @@ public sealed partial class MainWindow
 
                 source = TrackSource.Search;
                 break;
+            case AppView.Playlists when ShowingLikedSongs:
+                ShowLikedSongs();
+                return;
             case AppView.Playlists when _selectedPlaylist is { } selected:
                 source = TrackSource.Playlist;
                 queryOrPlaylistId = selected.Id;
@@ -251,6 +253,7 @@ public sealed partial class MainWindow
             CancelViewWork();
             _view = AppView.Playlists;
             SettingsPanel.Visibility = Visibility.Collapsed;
+            UpdateSpriteSuspension();
             QueueTools.Visibility = Visibility.Collapsed;
             UpdateNav();
         }

@@ -1,3 +1,4 @@
+using Cadenza.Core.Models;
 using Cadenza.Core.Models.Social;
 using Cadenza.Desktop.Models;
 using Cadenza.Desktop.ViewModels;
@@ -120,7 +121,7 @@ public sealed partial class MainWindow
     private async void PlayShared_Click(object sender, RoutedEventArgs e)
     {
         if (((Button)sender).Tag is ChatItem { Track: { } track })
-            await PlaybackWorkAsync(ct => PlayTrackAsync(track, ct));
+            await PlaybackWorkAsync(ct => PlayFromAsync(PlaybackContext.OnlyTrack(track.Name, track), ct));
     }
 
     private void QueueShared_Click(object sender, RoutedEventArgs e)

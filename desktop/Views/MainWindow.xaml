@@ -244,7 +244,7 @@
                             <ItemsRepeater x:Name="LibraryCards" ItemsSource="{x:Bind LibraryTracks}" AutomationProperties.Name="Library album covers">
                                 <ItemsRepeater.Layout><UniformGridLayout MinItemWidth="208" MinItemHeight="266" MinColumnSpacing="16" MinRowSpacing="16" ItemsStretch="None" ItemsJustification="Start" Orientation="Horizontal"/></ItemsRepeater.Layout>
 <ItemsRepeater.ItemTemplate><DataTemplate x:DataType="core:Track">
-                        <Border Style="{StaticResource AlbumCardStyle}" CornerRadius="22">
+                        <Border Width="208" Height="266" Style="{StaticResource AlbumCardStyle}" CornerRadius="22">
                             <StackPanel>
                                 <controls:SquareArtwork Margin="12,12,12,10">
                                 <Border CornerRadius="14" Background="{StaticResource ArtTile}" BorderBrush="{StaticResource ArtEdge}" BorderThickness="1">
@@ -498,6 +498,8 @@
                                 <TextBlock Text="Queue preferences" Style="{StaticResource SectionTitleStyle}"/>
                                 <NumberBox x:Name="SpacingBox" Header="Artist spacing when shuffling" Minimum="0" Maximum="10" Value="2" SpinButtonPlacementMode="Inline" HorizontalAlignment="Left" MinWidth="220"/>
                                 <TextBlock Text="Try to leave this many tracks between the same lead artist. If that is impossible, spacing is relaxed. All tracks remain in the queue." TextWrapping="Wrap" Foreground="{ThemeResource MutedText}"/>
+                                <ToggleSwitch x:Name="AutoplayRadioSwitch" Header="When a list ends" OffContent="Stop playing" OnContent="Keep playing similar songs" IsOn="True" Toggled="AutoplayRadio_Toggled" AutomationProperties.Name="Keep playing similar songs when a list ends"/>
+                                <TextBlock Text="Plays songs by artists like the last one, using your Spotify connection. Takes effect straight away." TextWrapping="Wrap" Foreground="{ThemeResource MutedText}"/>
                                 <Button Content="Save preferences" Click="SavePreferences_Click" CornerRadius="22" Padding="20,10"/>
                             </StackPanel>
                         </Border>
@@ -509,6 +511,7 @@
                                 </StackPanel>
                                 <TextBlock Text="Experimental librespot playback uses Windows audio output. Reconnect Spotify after updating to grant the streaming scope. Live account compatibility still needs validation." TextWrapping="Wrap" Foreground="{ThemeResource MutedText}"/>
                                 <Button Content="Check native bridge" Click="CheckBridge_Click" CornerRadius="22" Padding="20,10"/>
+                                <Button x:Name="OpenDiagnosticsButton" Content="Open logs and crash reports" Click="OpenDiagnostics_Click" CornerRadius="22" Padding="20,10" ToolTipService.ToolTip="Logs stay on this PC. Nothing is uploaded."/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -540,14 +543,30 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="56"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <Border Width="56" Height="56" CornerRadius="14" Background="{StaticResource ArtTile}" BorderBrush="{StaticResource ArtEdge}" BorderThickness="1"><Grid><Image x:Name="NowPlayingImage" Stretch="UniformToFill"/></Grid></Border>
                     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center"><TextBlock x:Name="NowPlayingLabel" Text="Nothing playing" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="QueueLabel" Text="Choose a track" Foreground="{ThemeResource MutedText}" FontSize="12" TextTrimming="CharacterEllipsis"/></StackPanel>
-                    <Button Grid.Column="2" x:Name="LikeButton" Click="Like_Click" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="Like current track"><FontIcon x:Name="LikeGlyph" Glyph="&#xEB51;" FontSize="20"/></Button>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                        <Button x:Name="LikeButton" Click="Like_Click" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="Like current track"><FontIcon x:Name="LikeGlyph" Glyph="&#xEB51;" FontSize="20"/></Button>
+                        <!-- Optional: scoring is never asked for and never blocks playback. -->
+                        <Button x:Name="ScoreButton" Style="{StaticResource IconButtonStyle}" MinWidth="40" Padding="6,0" AutomationProperties.Name="Score current track" ToolTipService.ToolTip="Give this song a score (optional)">
+                            <TextBlock x:Name="ScoreLabel" Text="&#x2606;" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Button.Flyout>
+                                <Flyout x:Name="ScoreFlyout" Placement="Top">
+                                    <StackPanel Spacing="10" MaxWidth="300">
+                                        <TextBlock Text="Your score" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Optional, just for you. Scores help Cadenza learn what you like." Foreground="{ThemeResource MutedText}" FontSize="12" TextWrapping="Wrap"/>
+                                        <VariableSizedWrapGrid x:Name="ScoreChoices" Orientation="Horizontal" MaximumRowsOrColumns="5" ItemWidth="52" ItemHeight="40" AutomationProperties.Name="Scores from 1 to 10"/>
+                                        <Button x:Name="ClearScoreButton" Content="Clear score" Click="ClearScore_Click" HorizontalAlignment="Left"/>
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
                 </Grid>
                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
                         <Button Click="Shuffle_Click" Style="{StaticResource IconButtonStyle}" Foreground="{ThemeResource Accent}" AutomationProperties.Name="Shuffle queue with artist spacing" ToolTipService.ToolTip="Shuffle queue"><FontIcon Glyph="&#xE8B1;" FontSize="14"/></Button>
-                        <Button Click="Stop_Click" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="Stop" ToolTipService.ToolTip="Stop"><FontIcon Glyph="&#xE71A;" FontSize="14"/></Button>
+                        <Button x:Name="PreviousButton" Click="Previous_Click" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="Previous" ToolTipService.ToolTip="Previous"><FontIcon Glyph="&#xE892;" FontSize="14"/></Button>
                         <Button x:Name="PlayPauseButton" Click="PlayPause_Click" Style="{StaticResource RoundAccentButtonStyle}" Background="{ThemeResource Ink}" Width="52" Height="52" CornerRadius="26" AutomationProperties.Name="Play" ToolTipService.ToolTip="Play or pause"><FontIcon x:Name="PlayPauseGlyph" Glyph="&#xE768;" FontSize="18"/></Button>
-                        <Button Click="Next_Click" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="Next" ToolTipService.ToolTip="Next in queue"><FontIcon Glyph="&#xE893;" FontSize="14"/></Button>
+                        <Button x:Name="NextButton" Click="Next_Click" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="Next" ToolTipService.ToolTip="Next"><FontIcon Glyph="&#xE893;" FontSize="14"/></Button>
                     </StackPanel>
                     <Grid ColumnSpacing="12" MaxWidth="620">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

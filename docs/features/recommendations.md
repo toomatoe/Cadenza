@@ -170,6 +170,8 @@ Every card's "Why?" shows the four score terms.
 3. Scoring, re-ranking, reasons, plus unit tests with fixed fixtures.
 4. The Recommendations page and the discovery dial.
 5. Feedback loop and the evaluation panel.
+6. Similar-artist radio for when a list runs out, reusing the same engine (`RadioAsync`; see
+   [playback.md](playback.md#radio-when-a-list-runs-out)).
 
 ## Open questions
 

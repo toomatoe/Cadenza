@@ -17,6 +17,13 @@ public interface IRecommendationService
     /// <returns>The suggestions, and whether the newer Spotify scopes are missing (a reconnect would improve them).</returns>
     Task<(RecommendationResult Result, bool MissingScopes)> RefreshAsync(double discovery, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Similar-artist radio seeded by <paramref name="seed"/>, for when the list a song was played from runs out.
+    /// Allows songs the listener already knows; never returns IDs in <paramref name="exclude"/>.
+    /// </summary>
+    /// <returns>Songs in play order; empty when nothing similar was found.</returns>
+    Task<IReadOnlyList<Track>> RadioAsync(Track seed, double discovery, IReadOnlySet<string> exclude, CancellationToken cancellationToken);
+
     /// <summary>Records a listening signal (completed, skipped, liked, not interested) for a track.</summary>
     void RecordListening(ListeningEventKind kind, Track track);
 

@@ -59,7 +59,6 @@ public sealed partial class MainWindow
             UpdateQueueLabel();
             PinnedPlaylists.Clear();
             UpdatePinnedPlaylists();
-            _likedTrackIds.Clear();
             _librarySnapshot.Clear();
             ForgetRecommendations();
             _selectedLibraryTrack = null;

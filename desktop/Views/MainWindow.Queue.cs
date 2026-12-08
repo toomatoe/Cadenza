@@ -152,7 +152,7 @@ public sealed partial class MainWindow
         }
     }
 
-    private async void QueuePlay_Click(object sender, RoutedEventArgs e) => await PlaybackWorkAsync(PlayNextAsync);
+    private async void QueuePlay_Click(object sender, RoutedEventArgs e) => await PlaybackWorkAsync(AdvanceAsync);
 
     private void Up_Click(object sender, RoutedEventArgs e)
     {

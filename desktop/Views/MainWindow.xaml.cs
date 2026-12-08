@@ -27,6 +27,8 @@ namespace Cadenza.Desktop.Views;
     Justification = "A WinUI Window is not IDisposable; owned resources are released in OnClosed.")]
 public sealed partial class MainWindow : Window
 {
+    private static readonly TimeSpan _shutdownFlushTimeout = TimeSpan.FromSeconds(2);
+
     private readonly ServiceConfiguration _services;
     private readonly CatalogModel _catalog;
     private readonly HttpClient _http;
@@ -36,6 +38,8 @@ public sealed partial class MainWindow : Window
     private readonly ISpotifyAuth _playbackAuth;
     private readonly ISpotifyApi _spotifyApi;
     private readonly CatalogController _catalogController;
+    private readonly PlaybackNavigator _navigator;
+    private readonly IPersonalSongsStore _songs;
 
     private Preferences _preferences;
     private NativeEngine? _engine;
@@ -55,6 +59,7 @@ public sealed partial class MainWindow : Window
     private bool _hasMore;
     private bool _signingIn;
     private bool _closing;
+    private bool _crashNoticeOpen;
     private int _generation;
     private Playlist? _selectedPlaylist;
 
@@ -69,6 +74,8 @@ public sealed partial class MainWindow : Window
         _catalog = _services.Catalog;
         _catalogController = _services.CatalogController;
         _queue = _services.Queue;
+        _navigator = new PlaybackNavigator(_queue);
+        _songs = _services.Songs;
         Recommendations = new RecommendationsViewModel(() => _services.Recommendations);
         FriendsPage = new FriendsViewModel(
             server => new SocialClient(_http, server),
@@ -90,8 +97,10 @@ public sealed partial class MainWindow : Window
         RedirectUriBox.Text = _preferences.RedirectUri;
         SpacingBox.Value = _preferences.ArtistSpacing;
         DiscoverySlider.Value = Math.Round(_preferences.Discovery * 100);
+        AutoplayRadioSwitch.IsOn = _preferences.AutoplayRadio;
         InitializeAppearance();
         InitializeProfile();
+        InitializeScores();
         UpdateViewSurfaces();
         UpdateQueueLabel();
         RefreshLibrary();
@@ -113,6 +122,7 @@ public sealed partial class MainWindow : Window
 
     private async void Root_Loaded(object sender, RoutedEventArgs e)
     {
+        ReportPreviousCrash();
         _ = RestoreFriendsAsync();
         if (_preferences.ClientId.Length == 0)
             return;
@@ -127,6 +137,36 @@ public sealed partial class MainWindow : Window
                 await LoadPinnedPlaylistsAsync(ct);
             }
         });
+    }
+
+    /// <summary>Tells the user once if Cadenza crashed last time, and where the report is.</summary>
+    private void ReportPreviousCrash()
+    {
+        if (App.Crashes.FindUnseen().Count == 0)
+            return;
+
+        Message(
+            "Cadenza closed unexpectedly last time. A crash report was saved on this PC; open it from Settings > Open logs and crash reports.",
+            InfoBarSeverity.Warning);
+
+        // Marked seen only once the user closes this notice; if another notice replaces it, it shows again next launch.
+        _crashNoticeOpen = true;
+        Notice.Closed += CrashNotice_Closed;
+    }
+
+    private void CrashNotice_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        Notice.Closed -= CrashNotice_Closed;
+        if (_crashNoticeOpen)
+            App.Crashes.MarkSeen();
+
+        _crashNoticeOpen = false;
+    }
+
+    private void OpenDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(App.DataFolder);
+        OpenInBrowser(App.DataFolder);
     }
 
     /// <summary>Looks up a track friends shared, through your own Spotify session; null when unavailable.</summary>
@@ -150,6 +190,7 @@ public sealed partial class MainWindow : Window
         if (_closing)
             return;
 
+        _crashNoticeOpen = false;
         Notice.Message = text;
         Notice.Severity = severity;
         Notice.IsOpen = true;
@@ -180,6 +221,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception error)
         {
+            App.Log.Error("View request failed", error);
             if (ticket == _generation && !_closing)
             {
                 Message(
@@ -243,6 +285,14 @@ public sealed partial class MainWindow : Window
         finally
         {
             await FriendsPage.DisposeAsync();
+            try
+            {
+                await _songs.FlushAsync().WaitAsync(_shutdownFlushTimeout);
+            }
+            catch (TimeoutException)
+            {
+                // Likes and scores were already written after each change; this only catches the last one.
+            }
 
             _services.Dispose();
             _lifetime.Dispose();

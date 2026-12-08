@@ -47,7 +47,7 @@ public sealed partial class MainWindow
     private async void PlayRecommendation_Click(object sender, RoutedEventArgs e)
     {
         if (((Button)sender).Tag is RecommendationCard card)
-            await PlaybackWorkAsync(ct => PlayTrackAsync(card.Track, ct));
+            await PlaybackWorkAsync(ct => PlayFromAsync(PlaybackContext.OnlyTrack(card.Track.Name, card.Track), ct));
     }
 
     private void AddRecommendation_Click(object sender, RoutedEventArgs e)

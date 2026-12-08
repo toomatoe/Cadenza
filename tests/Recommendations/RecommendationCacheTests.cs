@@ -31,7 +31,9 @@ public sealed class RecommendationCacheTests : IDisposable
     [TestMethod]
     public async Task ArtistTrackSearchesAreCachedOnDiskAcrossRestarts()
     {
-        await new CachedTrackResolver(_resolver.Object, TracksPath, () => Now).FindTracksAsync(Alpha, CancellationToken.None);
+        var first = new CachedTrackResolver(_resolver.Object, TracksPath, () => Now);
+        await first.FindTracksAsync(Alpha, CancellationToken.None);
+        first.Flush(TimeSpan.FromSeconds(5));
 
         var again = await new CachedTrackResolver(_resolver.Object, TracksPath, () => Now).FindTracksAsync("alpha ", CancellationToken.None);
 

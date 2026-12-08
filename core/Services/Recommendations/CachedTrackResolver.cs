@@ -19,6 +19,8 @@ public sealed class CachedTrackResolver : ITrackResolver
     private readonly Func<DateTimeOffset> _clock;
     private readonly Lock _lock = new();
     private Dictionary<string, Entry> _entries = [];
+    private Task _writer = Task.CompletedTask;
+    private bool _writePending;
 
     /// <param name="path">JSON cache file, or null to cache in memory only.</param>
     public CachedTrackResolver(ITrackResolver inner, string? path, Func<DateTimeOffset>? clock = null)
@@ -59,11 +61,27 @@ public sealed class CachedTrackResolver : ITrackResolver
 
     public void Clear()
     {
+        // The delete runs on the writer chain, after any write already queued, so a pending write can't
+        // bring the cache back once it's been cleared.
         lock (_lock)
         {
             _entries = [];
-            if (_path is not null && File.Exists(_path))
-                File.Delete(_path);
+            if (_path is null)
+                return;
+
+            _writer = _writer.ContinueWith(_ => DeleteFile(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
+    }
+
+    private void DeleteFile()
+    {
+        try
+        {
+            File.Delete(_path!);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Only a cache; a stale file just means a few searches are skipped until entries expire.
         }
     }
 
@@ -82,19 +100,46 @@ public sealed class CachedTrackResolver : ITrackResolver
         }
     }
 
+    /// <summary>Waits for a pending cache write (tests, and app shutdown).</summary>
+    public void Flush(TimeSpan timeout)
+    {
+        Task writer;
+        lock (_lock)
+            writer = _writer;
+
+        writer.Wait(timeout);
+    }
+
+    /// <summary>
+    /// Schedules a background write; called under <see cref="_lock"/>. A refresh looks up ~20 artists, so writes
+    /// coalesce into one in flight plus one queued, instead of rewriting the whole file on the UI thread each time.
+    /// </summary>
     private void Save()
     {
-        if (_path is null)
+        if (_path is null || _writePending)
             return;
+
+        _writePending = true;
+        _writer = _writer.ContinueWith(_ => WriteLatest(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+    }
+
+    private void WriteLatest()
+    {
+        string json;
+        lock (_lock)
+        {
+            _writePending = false;
+            json = JsonSerializer.Serialize(_entries);
+        }
 
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             var temporary = _path + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(_entries));
-            File.Move(temporary, _path, overwrite: true);
+            File.WriteAllText(temporary, json);
+            File.Move(temporary, _path!, overwrite: true);
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // Only an optimisation; the next refresh searches again.
         }
