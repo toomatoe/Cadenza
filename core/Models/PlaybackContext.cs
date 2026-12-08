@@ -40,7 +40,7 @@ public sealed class PlaybackContext
     public Track? PeekNext => HasNext ? Tracks[Index + 1] : null;
 
     /// <summary>A context for one track played on its own.</summary>
-    public static PlaybackContext Single(string name, Track track) => new(name, [track], 0);
+    public static PlaybackContext OnlyTrack(string name, Track track) => new(name, [track], 0);
 
     /// <summary>A context starting at <paramref name="track"/> in <paramref name="tracks"/>, or just that track if it isn't there.</summary>
     public static PlaybackContext StartingAt(string name, IReadOnlyList<Track> tracks, Track track)
@@ -53,7 +53,7 @@ public sealed class PlaybackContext
                 return new PlaybackContext(name, tracks, index);
         }
 
-        return Single(name, track);
+        return OnlyTrack(name, track);
     }
 
     /// <summary>Moves to the next track once it has started playing.</summary>
