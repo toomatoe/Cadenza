@@ -28,6 +28,9 @@ public partial class App : Application
 
     public static string Version { get; } = ReadVersion();
 
+    /// <summary><c>%LOCALAPPDATA%\Cadenza</c>, which holds the logs and crashes folders.</summary>
+    public static string DataFolder => _dataFolder;
+
     /// <summary>Local diagnostics log in <c>%LOCALAPPDATA%\Cadenza\logs</c>. Creating it touches no files.</summary>
     public static IAppLog Log { get; } = new FileLog(Path.Combine(_dataFolder, "logs"));
 
@@ -79,6 +82,7 @@ public partial class App : Application
         // The XAML and AppDomain handlers can both see the same exception; report it once.
         if (ReferenceEquals(Interlocked.Exchange(ref _lastReported, error), error))
             return;
+
         Crashes.Write(error, source);
         Log.Error($"Unhandled exception ({source})", error);
         Log.Flush(_flushTimeout);

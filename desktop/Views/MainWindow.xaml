@@ -509,6 +509,7 @@
                                 </StackPanel>
                                 <TextBlock Text="Experimental librespot playback uses Windows audio output. Reconnect Spotify after updating to grant the streaming scope. Live account compatibility still needs validation." TextWrapping="Wrap" Foreground="{ThemeResource MutedText}"/>
                                 <Button Content="Check native bridge" Click="CheckBridge_Click" CornerRadius="22" Padding="20,10"/>
+                                <Button x:Name="OpenDiagnosticsButton" Content="Open logs and crash reports" Click="OpenDiagnostics_Click" CornerRadius="22" Padding="20,10" ToolTipService.ToolTip="Logs stay on this PC. Nothing is uploaded."/>
                             </StackPanel>
                         </Border>
                     </StackPanel>

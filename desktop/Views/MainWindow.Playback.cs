@@ -1,6 +1,5 @@
 using Cadenza.Core.Models;
 using Cadenza.Core.Models.Recommendations;
-using Cadenza.Core.Services.Catalog;
 using Cadenza.Core.Services.Playback;
 using Cadenza.Core.Services.Spotify;
 using Cadenza.Core.Services.Sprites;
@@ -70,6 +69,7 @@ public sealed partial class MainWindow
         }
         catch (Exception error)
         {
+            App.Log.Error("Playback command failed", error);
             if (!_closing)
             {
                 PlaybackLabel.Text = "Playback failed";
@@ -194,6 +194,7 @@ public sealed partial class MainWindow
             if (PlaybackErrors.RequiresReconnect(update.ErrorCode))
                 _nativeConnected = false;
 
+            App.Log.Warn($"Native playback failed with code {update.ErrorCode}");
             _playbackState = PlaybackState.Failed;
             PlaybackLabel.Text = "Playback failed";
             ShowPlayGlyph(false);

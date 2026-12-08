@@ -120,6 +120,7 @@ public sealed partial class MainWindow : Window
 
     private async void Root_Loaded(object sender, RoutedEventArgs e)
     {
+        ReportPreviousCrash();
         _ = RestoreFriendsAsync();
         if (_preferences.ClientId.Length == 0)
             return;
@@ -134,6 +135,25 @@ public sealed partial class MainWindow : Window
                 await LoadPinnedPlaylistsAsync(ct);
             }
         });
+    }
+
+    /// <summary>Tells the user once if Cadenza crashed last time, and where the report is.</summary>
+    private void ReportPreviousCrash()
+    {
+        var unseen = App.Crashes.FindUnseen();
+        if (unseen.Count == 0)
+            return;
+
+        App.Crashes.MarkSeen();
+        Message(
+            "Cadenza closed unexpectedly last time. A crash report was saved on this PC; open it from Settings > Open logs and crash reports.",
+            InfoBarSeverity.Warning);
+    }
+
+    private void OpenDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(App.DataFolder);
+        OpenInBrowser(App.DataFolder);
     }
 
     /// <summary>Looks up a track friends shared, through your own Spotify session; null when unavailable.</summary>
@@ -187,6 +207,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception error)
         {
+            App.Log.Error("View request failed", error);
             if (ticket == _generation && !_closing)
             {
                 Message(
