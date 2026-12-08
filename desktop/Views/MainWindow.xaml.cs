@@ -7,6 +7,7 @@ using Cadenza.Core.Models;
 using Cadenza.Core.Services.Catalog;
 using Cadenza.Core.Services.Playback;
 using Cadenza.Core.Services.Social;
+using Cadenza.Core.Services.Spotify;
 using Cadenza.Desktop.Models;
 using Cadenza.Desktop.Services;
 using Cadenza.Desktop.ViewModels;
@@ -93,7 +94,8 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1440, 900));
 
-        ClientIdBox.Text = _preferences.ClientId;
+        ClientIdBox.Text = OwnClientId(_preferences.ClientId);
+        OwnSpotifyAppExpander.IsExpanded = ClientIdBox.Text.Length > 0;
         RedirectUriBox.Text = _preferences.RedirectUri;
         SpacingBox.Value = _preferences.ArtistSpacing;
         DiscoverySlider.Value = Math.Round(_preferences.Discovery * 100);
@@ -124,12 +126,9 @@ public sealed partial class MainWindow : Window
     {
         ReportPreviousCrash();
         _ = RestoreFriendsAsync();
-        if (_preferences.ClientId.Length == 0)
-            return;
-
         await RunAsync(async ct =>
         {
-            await _auth.RestoreAsync(_preferences.ClientId, ct);
+            await _auth.RestoreAsync(SpotifyAuth.EffectiveClientId(_preferences.ClientId), ct);
             ConnectionLabel.Text = _auth.IsConnected ? "Spotify sign-in saved" : "Spotify disconnected";
             if (_auth.IsConnected)
             {

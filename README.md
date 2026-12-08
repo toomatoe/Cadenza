@@ -8,7 +8,7 @@ Visit [GitHub Releases](https://github.com/toomatoe/Cadenza/releases) and downlo
 
 If you prefer a portable copy, choose **Cadenza-windows-x64.zip**, use **Extract All**, then run **Cadenza.Desktop.exe** from the extracted folder. Keep its accompanying files together. GitHub's **Source code** downloads are for building the project yourself.
 
-The download targets Windows 10 build 19041+ and Windows 11 on x64-compatible machines. Early builds are unsigned, so Windows may show a warning or block launch. Native playback is experimental, and Spotify setup still requires a developer Client ID; see [Connect your account](#connect-your-account).
+The download targets Windows 10 build 19041+ and Windows 11 on x64-compatible machines. Early builds are unsigned, so Windows may show a warning or block launch. Native playback is experimental. Connecting Spotify needs no developer setup, but while Cadenza is in Spotify's development mode your account must be on its tester list; see [Connect your account](#connect-your-account).
 
 ## What works so far
 
@@ -101,15 +101,15 @@ See [native application structure](docs/ARCHITECTURE.md) for the model, controll
 
 ## Connect your account
 
-1. Create a Web API app at [Spotify's developer dashboard](https://developer.spotify.com/dashboard).
-2. Register your chosen redirect URI (`http://127.0.0.1:8888/callback` is only the default) and allow your Spotify account as a development user where required.
-3. Open Settings in Cadenza and enter the app's Client ID and the same redirect URL, then select Connect Spotify.
-4. Complete Spotify's consent screen in your system browser. No client secret is used. Reconnect after updating from the foundation build to grant the added `streaming` scope.
-5. Select Play on a track. The first time, your browser asks you to approve playback once: Spotify's streaming servers reject tokens issued to developer apps, so playback signs in separately with the desktop client ID librespot uses (Spotify Premium required). Playback connects on demand; Pause, Next, Stop, volume, and seeking are in the bottom bar. Next consumes the first queued track. Queue progression follows native end-of-track events.
+1. Open **Settings** in Cadenza and select **Connect Spotify**. Cadenza signs in through its own Spotify developer app, so there is no Client ID to enter.
+2. Complete Spotify's consent screen in your system browser. No client secret is used. Reconnect after updating from the foundation build to grant the added `streaming` scope.
+3. Select Play on a track. The first time, your browser asks you to approve playback once: Spotify's streaming servers reject tokens issued to developer apps, so playback signs in separately with the desktop client ID librespot uses (Spotify Premium required). Playback connects on demand; Pause, Next, Stop, volume, and seeking are in the bottom bar. Next consumes the first queued track. Queue progression follows native end-of-track events.
 
-Premium alone does not provide a developer Client ID. Endpoint availability depends on your application's current Spotify access. Forbidden endpoints show an actionable error. Your chosen port must be available during sign-in; the listener is stopped afterward. Sign-in times out after three minutes.
+**Tester list.** Cadenza's Spotify app is in Spotify's development mode, which allows at most 25 Spotify accounts, each added by email by the app's owner: [developer dashboard](https://developer.spotify.com/dashboard) > the Cadenza app > **Settings** > **User Management**. An account that isn't on the list can finish signing in, but Spotify then refuses its requests (403), and Cadenza says so. Opening Cadenza to every Spotify user needs Spotify's extended quota, which Spotify currently grants only to established organizations.
 
-Tokens are stored in Windows Credential Manager under `Cadenza/<Client ID>`. Disconnect removes the saved sign-in and clears session data and queue history. Preferences save your Client ID, redirect URL, artist spacing, and appearance choice. Updating from the old project name requires reconnecting because credentials and preferences now use Cadenza. Queue contents are not saved to disk. Remove app access in your Spotify account settings if you also want to revoke authorization at Spotify.
+**Your own developer app (optional).** Under **Settings > Connect Spotify > Use your own Spotify developer app**, enter a Client ID from your own [dashboard](https://developer.spotify.com/dashboard) app and the redirect URL you registered there. Leave the Client ID empty to go back to Cadenza's app. Endpoint availability depends on that app's current Spotify access. Forbidden endpoints show an actionable error. Your chosen port must be available during sign-in; the listener is stopped afterward. Sign-in times out after three minutes.
+
+Tokens are stored in Windows Credential Manager under `Cadenza/<Client ID>`. Disconnect removes the saved sign-in and clears session data and queue history. Preferences save your own Client ID (if any), redirect URL, artist spacing, and appearance choice. Updating from the old project name requires reconnecting because credentials and preferences now use Cadenza. Queue contents are not saved to disk. Remove app access in your Spotify account settings if you also want to revoke authorization at Spotify.
 
 The redirect URL can be chosen freely within [Spotify's redirect URI rules](https://developer.spotify.com/documentation/web-api/concepts/redirect_uri) and must match the registered URL. Spotify requires HTTPS except for explicit loopback IP addresses, and does not allow `localhost`. Cadenza currently receives callbacks through HTTP on `127.0.0.1`; choose any available port and path, for example `http://127.0.0.1:9000/signin`. A remote URL requires a different callback mechanism.
 
