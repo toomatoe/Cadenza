@@ -491,15 +491,20 @@
                         <Border Style="{StaticResource GlassCardStyle}" Padding="26">
                             <StackPanel Spacing="14">
                                 <TextBlock Text="Connect Spotify" Style="{StaticResource SectionTitleStyle}"/>
-                                <TextBlock Text="Use your own Spotify developer Client ID. No client secret is needed." TextWrapping="Wrap" Foreground="{ThemeResource MutedText}"/>
-                                <TextBox x:Name="ClientIdBox" Header="Spotify Client ID" PlaceholderText="32-character Client ID" CornerRadius="12"/>
-                                <TextBox x:Name="RedirectUriBox" Header="Redirect URL" PlaceholderText="http://127.0.0.1:8888/callback" CornerRadius="12"/>
-                                <TextBlock Text="Register the same redirect URL in your Spotify developer app." Foreground="{ThemeResource MutedText}" FontSize="12" TextWrapping="Wrap"/>
+                                <TextBlock Text="Sign in with your Spotify account in your browser. Playback needs Spotify Premium. Cadenza is in Spotify's test mode for now, so your account must be on its tester list." TextWrapping="Wrap" Foreground="{ThemeResource MutedText}"/>
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <Button x:Name="ConnectButton" Content="Connect Spotify" Click="Connect_Click" Style="{StaticResource PillAccentButtonStyle}"/>
                                     <Button x:Name="DisconnectButton" Content="Disconnect" Click="Disconnect_Click" CornerRadius="22" MinHeight="44" Padding="20,10"/>
-                                    <HyperlinkButton Content="Developer dashboard ↗" NavigateUri="https://developer.spotify.com/dashboard" VerticalAlignment="Center"/>
                                 </StackPanel>
+                                <Expander x:Name="OwnSpotifyAppExpander" Header="Use your own Spotify developer app" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                    <StackPanel Spacing="12">
+                                        <TextBlock Text="Optional. Leave the Client ID empty to use Cadenza's app. No client secret is needed." TextWrapping="Wrap" Foreground="{ThemeResource MutedText}" FontSize="12"/>
+                                        <TextBox x:Name="ClientIdBox" Header="Spotify Client ID" PlaceholderText="Empty uses Cadenza's app" CornerRadius="12"/>
+                                        <TextBox x:Name="RedirectUriBox" Header="Redirect URL" PlaceholderText="http://127.0.0.1:8888/callback" CornerRadius="12"/>
+                                        <TextBlock Text="Register the same redirect URL in your Spotify developer app." Foreground="{ThemeResource MutedText}" FontSize="12" TextWrapping="Wrap"/>
+                                        <HyperlinkButton Content="Developer dashboard ↗" NavigateUri="https://developer.spotify.com/dashboard"/>
+                                    </StackPanel>
+                                </Expander>
                                 <Border Background="{ThemeResource GlassSurface}" BorderBrush="{ThemeResource GlassEdge}" BorderThickness="1" CornerRadius="16" Padding="14,12">
                                     <Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                         <FontIcon Glyph="&#xE72E;" FontSize="16" Foreground="{ThemeResource MutedText}" VerticalAlignment="Top" Margin="0,2,0,0"/>

@@ -19,20 +19,32 @@ public sealed partial class MainWindow
         Message("Complete sign-in in your browser, then return here.");
         await RunAsync(async ct =>
         {
-            var clientId = SpotifyAuth.ValidateClientId(ClientIdBox.Text);
+            // An empty Client ID box means Cadenza's own app, on the redirect URL registered for it.
+            var ownClientId = OwnClientId(ClientIdBox.Text);
+            var clientId = SpotifyAuth.EffectiveClientId(ownClientId);
+            var redirect = ownClientId.Length == 0
+                ? SpotifyAuth.RedirectUri
+                : SpotifyAuth.ValidateRedirectUri(RedirectUriBox.Text).AbsoluteUri;
 
             // Prevent orphaned credentials when switching developer applications.
-            if (_preferences.ClientId.Length > 0 && _preferences.ClientId != clientId)
+            if (SpotifyAuth.EffectiveClientId(_preferences.ClientId) != clientId)
                 await _auth.DisconnectAsync(ct);
 
-            var redirect = SpotifyAuth.ValidateRedirectUri(RedirectUriBox.Text).AbsoluteUri;
             await _auth.ConnectAsync(clientId, redirect, ct);
-            _preferences = _preferences with { ClientId = clientId, RedirectUri = redirect };
+            _preferences = _preferences with { ClientId = ownClientId, RedirectUri = redirect };
             _services.Preferences.Save(_preferences);
             ConnectionLabel.Text = "Spotify connected";
             Message("Spotify sign-in saved. You can now browse your library.", InfoBarSeverity.Success);
         });
         SetSigningIn(false);
+    }
+
+    /// <summary>The user's own developer Client ID, or empty for Cadenza's app (including when they typed Cadenza's ID).</summary>
+    private static string OwnClientId(string? text)
+    {
+        var trimmed = text?.Trim() ?? "";
+
+        return trimmed.Equals(SpotifyAuth.DefaultClientId, StringComparison.OrdinalIgnoreCase) ? "" : trimmed;
     }
 
     private void SetSigningIn(bool signingIn)

@@ -14,6 +14,9 @@ namespace Cadenza.Core.Services.Spotify;
 /// </summary>
 public sealed class SpotifyAuth : ISpotifyAuth
 {
+    // Cadenza's own Spotify developer app, so people can sign in without making one. Not a secret: sign-in uses
+    // PKCE. While the app is in Spotify's development mode, only the 25 accounts added in its dashboard can use it.
+    public const string DefaultClientId = "5c857afb632b403c98598920a9493fb8";
     public const string RedirectUri = "http://127.0.0.1:8888/callback";
     public const string LibraryScope =
         "user-library-read playlist-read-private playlist-read-collaborative streaming user-top-read user-read-recently-played";
@@ -64,6 +67,11 @@ public sealed class SpotifyAuth : ISpotifyAuth
 
         return value;
     }
+
+    /// <summary>The client ID to sign in with: the user's own developer app when one is set, otherwise Cadenza's.</summary>
+    /// <exception cref="ArgumentException">An own client ID is set but isn't a 32-character hexadecimal ID.</exception>
+    public static string EffectiveClientId(string? ownClientId) =>
+        string.IsNullOrWhiteSpace(ownClientId) ? DefaultClientId : ValidateClientId(ownClientId);
 
     /// <exception cref="ArgumentException">The value is not a plain http://127.0.0.1 loopback URL.</exception>
     public static Uri ValidateRedirectUri(string value)

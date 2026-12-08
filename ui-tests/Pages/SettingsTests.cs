@@ -28,6 +28,16 @@ public sealed class SettingsTests : UiTestBase
     }
 
     [TestMethod]
+    public void SpotifyConnectsWithoutADeveloperClientId()
+    {
+        Assert.IsNotNull(App.ById("ConnectButton"), "Connect Spotify is on the page");
+        var ownApp = App.ById("OwnSpotifyAppExpander");
+        var expand = (ExpandCollapsePattern)ownApp.GetCurrentPattern(ExpandCollapsePattern.Pattern);
+
+        Assert.AreEqual(ExpandCollapseState.Collapsed, expand.Current.ExpandCollapseState, "Own developer app settings are tucked away by default");
+    }
+
+    [TestMethod]
     public void RadioWhenAListEndsIsOnByDefault()
     {
         var radio = App.ById("AutoplayRadioSwitch");

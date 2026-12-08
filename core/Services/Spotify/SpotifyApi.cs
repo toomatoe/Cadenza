@@ -277,7 +277,7 @@ public sealed class SpotifyApi : ISpotifyApi
     private static string ErrorMessage(HttpStatusCode status) => status switch
     {
         HttpStatusCode.Unauthorized => "Spotify sign-in expired. Reconnect in Settings.",
-        HttpStatusCode.Forbidden => "Spotify denied this feature. Check your developer app's allowed users and endpoint access.",
+        HttpStatusCode.Forbidden => "Spotify denied this request. Your Spotify account may not be on Cadenza's tester list yet, or this feature isn't open to the app.",
         HttpStatusCode.TooManyRequests => "Spotify is rate limiting requests. Please try again later.",
         _ => "Spotify could not complete this request. Please retry."
     };

@@ -19,8 +19,9 @@ https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/
 Early builds are unsigned and Windows may warn or block them. Only run a build
 from the release you intended to download; do not disable Windows security.
 
-Open Settings to connect Spotify. You currently need a Spotify developer app's
-Client ID and registered loopback redirect URL. See README.md for setup details.
+Open Settings and select Connect Spotify; there is nothing to set up. Your Spotify
+account must be on Cadenza's tester list (ask the person who sent you Cadenza).
+See README.md for details.
 Native streaming is experimental and requires Spotify Premium.
 
 Queue contents stay in memory and clear when you close or disconnect.
