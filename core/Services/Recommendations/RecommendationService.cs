@@ -15,11 +15,13 @@ public sealed class RecommendationService : IRecommendationService, IDisposable
     private const string TrackCacheFile = "recommendation-tracks.json";
     private const string SnapshotFile = "recommendations-last.json";
 
+    private static readonly TimeSpan _flushTimeout = TimeSpan.FromSeconds(2);
+
     private readonly HttpClient _http;
     private readonly ISpotifyApi _spotify;
     private readonly string _dataFolder;
     private readonly TimeProvider _clock;
-    private IListeningHistoryStore? _history;
+    private ListeningHistoryStore? _history;
     private ListenBrainzSimilarArtists? _similarArtists;
     private CachedTrackResolver? _artistTracks;
     private RecommendationEngine? _engine;
@@ -36,7 +38,7 @@ public sealed class RecommendationService : IRecommendationService, IDisposable
         _clock = clock;
     }
 
-    private IListeningHistoryStore History => _history ??= new ListeningHistoryStore(DataPath(HistoryFile));
+    private ListeningHistoryStore History => _history ??= new ListeningHistoryStore(DataPath(HistoryFile));
 
     /// <inheritdoc/>
     public (RecommendationResult Result, DateTimeOffset MadeAt)? LoadSaved() =>
@@ -71,7 +73,12 @@ public sealed class RecommendationService : IRecommendationService, IDisposable
         _artistTracks?.Clear();
     }
 
-    public void Dispose() => _similarArtists?.Dispose();
+    public void Dispose()
+    {
+        // History is written in the background; give a pending write a moment to land before exit.
+        _history?.Flush(_flushTimeout);
+        _similarArtists?.Dispose();
+    }
 
     private string DataPath(string fileName) => Path.Combine(_dataFolder, fileName);
 }

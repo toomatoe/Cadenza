@@ -14,7 +14,10 @@ public sealed class ListeningHistoryStore : IListeningHistoryStore
     public const int RememberedRefreshes = 3;
 
     private readonly string? _path;
+    private readonly object _gate = new();
     private State _state = new();
+    private Task _writer = Task.CompletedTask;
+    private bool _writePending;
 
     /// <param name="path">JSON file, or null to keep history in memory only.</param>
     public ListeningHistoryStore(string? path)
@@ -31,18 +34,25 @@ public sealed class ListeningHistoryStore : IListeningHistoryStore
     public void Record(ListeningEvent listeningEvent)
     {
         ArgumentNullException.ThrowIfNull(listeningEvent);
-        _state.Events.Add(listeningEvent);
-        if (_state.Events.Count > MaxEvents)
-            _state.Events.RemoveRange(0, _state.Events.Count - MaxEvents);
+        lock (_gate)
+        {
+            _state.Events.Add(listeningEvent);
+            if (_state.Events.Count > MaxEvents)
+                _state.Events.RemoveRange(0, _state.Events.Count - MaxEvents);
+        }
 
         Save();
     }
 
     public void RememberSuggestions(IEnumerable<string> trackIds)
     {
-        _state.Suggestions.Add(trackIds.ToArray());
-        if (_state.Suggestions.Count > RememberedRefreshes)
-            _state.Suggestions.RemoveAt(0);
+        var ids = trackIds.ToArray();
+        lock (_gate)
+        {
+            _state.Suggestions.Add(ids);
+            if (_state.Suggestions.Count > RememberedRefreshes)
+                _state.Suggestions.RemoveAt(0);
+        }
 
         Save();
     }
@@ -50,7 +60,9 @@ public sealed class ListeningHistoryStore : IListeningHistoryStore
     /// <summary>Deletes all local listening history, for example on disconnect.</summary>
     public void Clear()
     {
-        _state = new State();
+        lock (_gate)
+            _state = new State();
+
         Save();
     }
 
@@ -69,19 +81,52 @@ public sealed class ListeningHistoryStore : IListeningHistoryStore
         }
     }
 
+    /// <summary>Waits for pending writes, for example when the app closes.</summary>
+    public void Flush(TimeSpan timeout)
+    {
+        Task writer;
+        lock (_gate)
+            writer = _writer;
+
+        writer.Wait(timeout);
+    }
+
+    /// <summary>
+    /// Schedules a write without blocking the caller (it runs on the UI thread at every song end).
+    /// Bursts coalesce: one write in flight, and at most one more queued behind it that takes the latest state.
+    /// </summary>
     private void Save()
     {
         if (_path is null)
             return;
 
+        lock (_gate)
+        {
+            if (_writePending)
+                return;
+
+            _writePending = true;
+            _writer = _writer.ContinueWith(_ => WriteLatest(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
+    }
+
+    private void WriteLatest()
+    {
+        string json;
+        lock (_gate)
+        {
+            _writePending = false;
+            json = JsonSerializer.Serialize(_state);
+        }
+
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             var temporary = _path + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(_state));
-            File.Move(temporary, _path, overwrite: true);
+            File.WriteAllText(temporary, json);
+            File.Move(temporary, _path!, overwrite: true);
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // History improves recommendations but isn't essential; keep working in memory.
         }
