@@ -95,7 +95,7 @@ Project-specific layout:
   - Inject `ILogger<T>`.
   - **Use message templates, never string interpolation:** `_logger.LogWarning("Upload from {User} refused: {Reason}", user, reason)`.
   - **When logging an exception, pass it as the first argument** (`_logger.LogError(error, "…")`). If it has an `InnerException`, log that too.
-- The desktop app reports problems to the user through the notice bar. It has no logging framework.
+- The desktop app reports problems to the user through the notice bar. For diagnostics it logs through `IAppLog` (`App.Log`), a BCL-only file log in `%LOCALAPPDATA%\Cadenza\logs` that never blocks or throws; there's no logging package. Pass the exception to `Error(message, exception)` so its inner exceptions are written too. See [features/diagnostics.md](features/diagnostics.md).
 
 ## 9. Documentation
 
