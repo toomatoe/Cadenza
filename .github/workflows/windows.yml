@@ -11,6 +11,12 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 20
+    # Tag builds use the "release" environment, which holds the code-signing settings and only allows v* tags.
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
+    permissions:
+      contents: read
+      # Lets a tag build sign in to Azure without a stored secret (OpenID Connect).
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -19,15 +25,28 @@ jobs:
       - name: Verify installed Rust toolchain
         shell: pwsh
         run: rustup update stable
+      - name: Sign in to Azure for code signing
+        if: startsWith(github.ref, 'refs/tags/v') && vars.AZURE_CLIENT_ID != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          # Signing needs only the role on the signing account, not access to a subscription.
+          allow-no-subscriptions: true
       - name: Test, build and package
         shell: pwsh
         env:
           BUILD_REF: ${{ github.ref }}
           BUILD_TAG: ${{ github.ref_name }}
+          SIGN_RELEASE: ${{ vars.AZURE_CLIENT_ID != '' }}
+          CADENZA_SIGNING_ENDPOINT: ${{ vars.CADENZA_SIGNING_ENDPOINT }}
+          CADENZA_SIGNING_ACCOUNT: ${{ vars.CADENZA_SIGNING_ACCOUNT }}
+          CADENZA_SIGNING_PROFILE: ${{ vars.CADENZA_SIGNING_PROFILE }}
         run: |
           if ($env:BUILD_REF.StartsWith('refs/tags/')) {
             if ($env:BUILD_TAG -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$') { throw 'Use a version tag such as v0.1.0 or v0.1.0-beta.1.' }
-            ./build.ps1 -Publish -Version $env:BUILD_TAG.Substring(1)
+            # Releases are signed once the Azure Artifact Signing variables are set up (see "Code signing" in README.md).
+            ./build.ps1 -Publish -Version $env:BUILD_TAG.Substring(1) -Sign:($env:SIGN_RELEASE -eq 'true')
           } else {
             ./build.ps1 -Publish
           }
@@ -91,9 +110,12 @@ jobs:
           Download **Cadenza-Setup.exe**, run it, then open **Cadenza** from the Start menu.
           The installer keeps the runtime files together and includes an uninstaller.
           The ZIP is an optional portable download; extract it fully before launching Cadenza.Desktop.exe.
-          This is an unsigned early build for x64-compatible Windows 10 (19041+) and Windows 11.
-          Spotify setup currently requires a developer Client ID. See the README for account setup.
+          This is an early build for x64-compatible Windows 10 (19041+) and Windows 11.
+          Connecting Spotify needs Spotify Premium, and your Spotify account must be on Cadenza's tester list. See the README.
           '@
+          if ((Get-AuthenticodeSignature -LiteralPath 'download/Cadenza-Setup.exe').Status -ne 'Valid') {
+            $notes += "`nThis build isn't code-signed, so Windows may warn that it's from an unknown publisher. Choose **More info**, then **Run anyway**."
+          }
           Set-Content -LiteralPath 'download/release-notes.md' -Value $notes -Encoding utf8
           $isPrerelease = $env:RELEASE_TAG.Contains('-')
           $releaseDraft = & gh release view $env:RELEASE_TAG --json isDraft --jq '.isDraft' 2>$null

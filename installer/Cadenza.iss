@@ -35,6 +35,10 @@ UninstallDisplayIcon={app}\Cadenza.Desktop.exe
 CloseApplications=yes
 RestartApplications=no
 SetupLogging=yes
+#ifdef Sign
+SignTool=cadenza
+SignedUninstaller=yes
+#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked

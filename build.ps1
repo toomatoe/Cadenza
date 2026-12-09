@@ -1,8 +1,9 @@
-param([switch]$Publish, [switch]$UiOnly, [switch]$NoRestore, [string]$Version = '')
+param([switch]$Publish, [switch]$UiOnly, [switch]$NoRestore, [string]$Version = '', [switch]$Sign)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'The desktop build requires Windows. Core and native tests can run separately on other platforms.' }
 if ($Publish -and $UiOnly) { throw 'UiOnly cannot publish a complete app. Use -UiOnly to build the interface, or -Publish with the native prerequisites installed.' }
+if ($Sign -and -not $Publish) { throw 'Sign only applies to -Publish.' }
 if ($Version -and $Version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$') { throw 'Version must look like 0.1.0 or 0.1.0-beta.1.' }
 [string[]]$desktopArguments = if ($Version) { @("-p:Version=$Version") } else { @() }
 [string[]]$restoreArguments = if ($NoRestore) { @('--no-restore') } else { @() }
@@ -44,6 +45,11 @@ try {
         foreach ($requiredFile in @('Cadenza.Desktop.exe', 'Cadenza.Desktop.dll', 'cadenza_audio.dll', 'App.xbf', 'Views/MainWindow.xbf', 'Cadenza.Desktop.pri')) {
             if (-not (Test-Path -LiteralPath (Join-Path $publishDirectory $requiredFile))) { throw "Published app is incomplete: $requiredFile is missing." }
         }
+        if ($Sign) {
+            # Only Cadenza's own files; the .NET and Windows App SDK files are already signed by Microsoft.
+            $ownFiles = @('Cadenza.Desktop.exe', 'Cadenza.Desktop.dll', 'Cadenza.Core.dll', 'cadenza_audio.dll') | ForEach-Object { Join-Path $publishDirectory $_ }
+            & (Join-Path $PSScriptRoot 'scripts/Sign-Files.ps1') @ownFiles
+        }
         Copy-Item README.md $publishDirectory -Force
         Copy-Item docs/TESTER-START-HERE.txt $publishDirectory -Force
         $archivePath = Join-Path $PSScriptRoot 'artifacts/Cadenza-windows-x64.zip'
@@ -52,7 +58,7 @@ try {
         Set-Content -LiteralPath "$archivePath.sha256" -Value "$checksum  Cadenza-windows-x64.zip" -Encoding ascii
         Write-Host "Portable package: $archivePath"
         $installerVersion = if ($Version) { $Version } else { '0.1.0-dev' }
-        & (Join-Path $PSScriptRoot 'scripts/Build-Installer.ps1') -Version $installerVersion -PublishDirectory $publishDirectory -InstallCompiler
+        & (Join-Path $PSScriptRoot 'scripts/Build-Installer.ps1') -Version $installerVersion -PublishDirectory $publishDirectory -InstallCompiler -Sign:$Sign
 
     }
 } finally { Pop-Location }

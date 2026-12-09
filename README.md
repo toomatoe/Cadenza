@@ -8,7 +8,7 @@ Visit [GitHub Releases](https://github.com/toomatoe/Cadenza/releases) and downlo
 
 If you prefer a portable copy, choose **Cadenza-windows-x64.zip**, use **Extract All**, then run **Cadenza.Desktop.exe** from the extracted folder. Keep its accompanying files together. GitHub's **Source code** downloads are for building the project yourself.
 
-The download targets Windows 10 build 19041+ and Windows 11 on x64-compatible machines. Early builds are unsigned, so Windows may show a warning or block launch. Native playback is experimental. Connecting Spotify needs no developer setup, but while Cadenza is in Spotify's development mode your account must be on its tester list; see [Connect your account](#connect-your-account).
+The download targets Windows 10 build 19041+ and Windows 11 on x64-compatible machines. Builds that aren't code-signed yet may make Windows warn about an unknown publisher; choose **More info**, then **Run anyway**. Native playback is experimental. Connecting Spotify needs no developer setup, but while Cadenza is in Spotify's development mode your account must be on its tester list; see [Connect your account](#connect-your-account).
 
 ## Updating
 
@@ -100,6 +100,29 @@ The Windows workflow builds and tests that exact tag, publishes a self-contained
 The release stays a draft until all downloads and checksums upload successfully. If an upload fails, rerun the failed job to finish the draft. Published downloads are not overwritten; ship a new version tag for a fix. Ordinary branch pushes, pull requests, and manual workflow runs build downloadable Actions artifacts without publishing a Release. The workflow uses GitHub's built-in token, so no personal access token needs to be configured.
 
 For a local package, run `build.ps1 -Publish` (optionally with `-Version 0.1.0-beta.1`). It writes the installer, portable ZIP, and checksums to `artifacts/` after checking the executable, native audio DLL, and compiled XAML resources. The installer is built with Inno Setup 6; the script downloads the pinned official compiler and checks its signature if it is not already installed. Test installation on a clean Windows machine before inviting a wider group.
+
+### Code signing
+
+Tag builds sign Cadenza's own files, the installer and its uninstaller with [Azure Artifact Signing](https://aka.ms/artifactsigning) (formerly Trusted Signing), so Windows shows Cadenza's publisher name instead of an "unknown publisher" warning. Until the settings below exist, releases are built unsigned and their notes say so. SmartScreen can still warn for the first few signed releases while Microsoft's reputation for the certificate builds up.
+
+One-time setup:
+
+1. **Signing account.** In the [Azure portal](https://portal.azure.com), register the `Microsoft.CodeSigning` resource provider on your subscription, then create an Artifact Signing account (Basic plan). Note its region's endpoint, such as `https://eus.codesigning.azure.net` for East US.
+2. **Identity validation.** On the account, give yourself the *Artifact Signing Identity Verifier* role, then open **Identity validations** and request a public one (individual or organization). Microsoft checks your ID; this can take a few days.
+3. **Certificate profile.** Once the validation is approved, create a **Public Trust** certificate profile that uses it.
+4. **Identity for GitHub.** In Microsoft Entra ID, add an app registration (for example `cadenza-release-signing`). Under **Certificates & secrets > Federated credentials**, add a GitHub Actions credential for this repository with entity type **Environment** and name `release`. No client secret is needed.
+5. **Permission to sign.** On the signing account's **Access control (IAM)**, give that app registration the *Artifact Signing Certificate Profile Signer* role.
+6. **GitHub environment.** In the repository's **Settings > Environments**, create `release`, limit its deployment branches and tags to the tag pattern `v*`, and add these environment variables (none are secrets):
+
+   | Variable | Value |
+   |----------|-------|
+   | `AZURE_CLIENT_ID` | The app registration's Application (client) ID |
+   | `AZURE_TENANT_ID` | Your Directory (tenant) ID |
+   | `CADENZA_SIGNING_ENDPOINT` | The signing account's endpoint |
+   | `CADENZA_SIGNING_ACCOUNT` | The signing account's name |
+   | `CADENZA_SIGNING_PROFILE` | The certificate profile's name |
+
+After that, every `v*` tag is signed, and a signing failure stops the release instead of publishing unsigned files. To sign a local build, run `az login` with an account that has the signer role, set the three `CADENZA_SIGNING_*` variables, and run `build.ps1 -Publish -Sign`.
 
 ## Appearance
 
