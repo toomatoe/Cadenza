@@ -110,13 +110,13 @@ public sealed partial class MainWindow
         QueueClearButton.IsEnabled = count > 0;
         QueuePlayButton.IsEnabled = count > 0 && !_playbackBusy;
         QueueLoadedButton.Visibility = ToVisibility(
-            _view is AppView.Library or AppView.Search || (_view == AppView.Playlists && _selectedPlaylist is not null));
+            _view is AppView.Library or AppView.Search or AppView.SoundCloud || (_view == AppView.Playlists && _selectedPlaylist is not null));
         QueueLoadedButton.IsEnabled = Tracks.Count > 0 && count < ListeningQueue.Capacity;
     }
 
     private void QueueLoaded_Click(object sender, RoutedEventArgs e)
     {
-        if (_view is not (AppView.Library or AppView.Search or AppView.Playlists))
+        if (_view is not (AppView.Library or AppView.Search or AppView.SoundCloud or AppView.Playlists))
             return;
 
         try

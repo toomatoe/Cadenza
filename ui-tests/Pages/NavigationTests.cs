@@ -11,6 +11,7 @@ public sealed class NavigationTests : UiTestBase
     [TestMethod]
     [DataRow("For you", "For you")]
     [DataRow("Search", "Search")]
+    [DataRow("SoundCloud", "SoundCloud")]
     [DataRow("Playlists", "Playlists")]
     [DataRow("Queue", "Listening queue")]
     [DataRow("Friends", "Friends")]

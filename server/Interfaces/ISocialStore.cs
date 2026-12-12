@@ -68,6 +68,9 @@ public interface ISocialStore
     /// <summary>Songs whose title, artist or album contain every word of <paramref name="query"/>; newest first.</summary>
     IReadOnlyList<LibraryTrack> SearchMusic(string? query, int limit);
 
+    /// <summary>Filters by origin before applying the page limit.</summary>
+    IReadOnlyList<LibraryTrack> GetSoundCloud(int offset);
+
     /// <summary>Removes a song if <paramref name="userId"/> uploaded it; returns whether it did.</summary>
     bool RemoveMusic(string userId, string id);
 

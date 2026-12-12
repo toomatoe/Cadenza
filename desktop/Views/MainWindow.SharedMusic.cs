@@ -4,6 +4,7 @@ using Cadenza.Core.Interfaces;
 using Cadenza.Core.Models;
 using Cadenza.Core.Models.Social;
 using Cadenza.Core.Services.Social;
+using Cadenza.Desktop.Models;
 using Cadenza.Desktop.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -86,6 +87,41 @@ public sealed partial class MainWindow
             Tracks.Insert(0, found[i]);
 
         UpdateEmpty();
+    }
+
+    private async Task LoadSoundCloudAsync(CancellationToken cancellationToken)
+    {
+        _hasMore = false;
+        MoreButton.Visibility = Visibility.Collapsed;
+        if (FriendsPage.Client is not { } social)
+        {
+            SoundCloudStatus.Text = JoinFirst;
+            return;
+        }
+
+        SoundCloudStatus.Text = "Loading SoundCloud songs…";
+        try
+        {
+            var page = await _services.SharedLibrary.GetSoundCloudAsync(social, Tracks.Count, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            var ids = Tracks.Select(track => track.Id).ToHashSet();
+            var before = Tracks.Count;
+            foreach (var track in page)
+                if (ids.Add(track.Id))
+                    Tracks.Add(track);
+
+            _hasMore = page.Count == SocialRules.PageSize && Tracks.Count > before;
+            MoreButton.Visibility = ToVisibility(_hasMore);
+            SoundCloudStatus.Text = Tracks.Count == 0 ? "No SoundCloud songs yet." : $"Shared tracks · {Tracks.Count}";
+            UpdateQueueControls();
+        }
+        catch (SocialException error)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (error.IsSignedOut)
+                FriendsPage.Forget();
+            SoundCloudStatus.Text = error.IsSignedOut ? SignInEnded : error.Message;
+        }
     }
 
     // ── Adding songs ──
@@ -222,7 +258,7 @@ public sealed partial class MainWindow
         }
         finally
         {
-            EndImport(keepPanel: true);
+            await EndImportAsync(keepPanel: true);
         }
     }
 
@@ -268,7 +304,7 @@ public sealed partial class MainWindow
         }
         finally
         {
-            EndImport(keepPanel: false);
+            await EndImportAsync(keepPanel: false);
         }
     }
 
@@ -292,7 +328,7 @@ public sealed partial class MainWindow
         return _import;
     }
 
-    private void EndImport(bool keepPanel)
+    private async Task EndImportAsync(bool keepPanel)
     {
         _import?.Dispose();
         _import = null;
@@ -303,6 +339,9 @@ public sealed partial class MainWindow
         SetImportButton(running: false);
         if (!keepPanel)
             ImportPanel.Visibility = Visibility.Collapsed;
+
+        if (_view == AppView.SoundCloud)
+            await NavigateAsync(AppView.SoundCloud);
     }
 
     private void SetImportButton(bool running)

@@ -380,6 +380,15 @@ public sealed class SocialStore : ISocialStore
         return MusicRows(connection, sql, parameters);
     }
 
+    /// <inheritdoc/>
+    public IReadOnlyList<LibraryTrack> GetSoundCloud(int offset)
+    {
+        using var connection = Open();
+        const string Sql = MusicColumns + " WHERE origin = $origin ORDER BY created_at DESC, id DESC LIMIT $limit OFFSET $offset";
+
+        return MusicRows(connection, Sql, ("$origin", SoundCloudOrigin), ("$limit", SocialRules.PageSize), ("$offset", Math.Max(0, offset)));
+    }
+
     /// <summary>Removes a song if <paramref name="userId"/> uploaded it; returns whether it did.</summary>
     public bool RemoveMusic(string userId, string id)
     {

@@ -32,6 +32,21 @@ public sealed class SharedLibraryService : ISharedLibraryService
     public async Task<IReadOnlyList<Track>> SearchAsync(ISocialClient client, string query, CancellationToken cancellationToken)
     {
         var found = await client.SearchMusicAsync(query, cancellationToken);
+
+        return ToTracks(found);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<Track>> GetSoundCloudAsync(ISocialClient client, int offset, CancellationToken cancellationToken)
+    {
+        var songs = await client.GetSoundCloudAsync(offset, cancellationToken);
+
+        // Older Friends servers ignore the filter and return the newest mixed page.
+        return ToTracks(songs.Where(song => song.Origin == MusicOrigin.SoundCloud).ToArray());
+    }
+
+    private Track[] ToTracks(IReadOnlyList<LibraryTrack> found)
+    {
         foreach (var song in found)
             _formats[song.Id] = song.Format;
 

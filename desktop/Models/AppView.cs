@@ -6,6 +6,7 @@ public enum AppView
     Library,
     Recommendations,
     Search,
+    SoundCloud,
     Playlists,
     Queue,
     Friends,
