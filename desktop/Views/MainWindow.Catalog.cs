@@ -49,6 +49,13 @@ public sealed partial class MainWindow
             ? "Add tracks from your library or search. Queue edits can be undone."
             : "Connect Spotify in Settings to browse your library and playlists.";
 
+        if (_view == AppView.SoundCloud)
+        {
+            EmptyState.Visibility = Visibility.Collapsed;
+            await RunAsync(LoadSoundCloudAsync);
+            return;
+        }
+
         if (_view == AppView.Settings)
         {
             EmptyState.Visibility = Visibility.Collapsed;
@@ -188,7 +195,7 @@ public sealed partial class MainWindow
     {
         var selected = AppearanceBrush("NavSelectedBrush");
         var idle = AppearanceBrush("NavIdleBrush");
-        foreach (var button in new[] { NavLibrary, NavRecommendations, NavSearch, NavPlaylists, NavQueue, NavFriends, NavSettings })
+        foreach (var button in new[] { NavLibrary, NavRecommendations, NavSearch, NavSoundCloud, NavPlaylists, NavQueue, NavFriends, NavSettings })
         {
             var current = ParseView(button.Tag) == _view;
             button.Background = current ? selected : idle;
@@ -214,6 +221,15 @@ public sealed partial class MainWindow
     private void UpdateViewSurfaces()
     {
         var playlistOpen = _view == AppView.Playlists && _selectedPlaylist is not null;
+        var soundCloud = _view == AppView.SoundCloud;
+        SoundCloudPanel.Visibility = ToVisibility(soundCloud);
+        var importHost = soundCloud ? SoundCloudImportHost : LibraryImportHost;
+        if (ImportPanel.Parent is Grid parent && parent != importHost)
+        {
+            parent.Children.Remove(ImportPanel);
+            importHost.Children.Add(ImportPanel);
+        }
+
         LibraryScroll.Visibility = ToVisibility(_view == AppView.Library);
         CatalogTools.Visibility = ToVisibility(_view is not (AppView.Library or AppView.Recommendations or AppView.Friends));
         FriendsPanel.Visibility = ToVisibility(_view == AppView.Friends);
@@ -222,9 +238,9 @@ public sealed partial class MainWindow
         PlaylistCards.Visibility = ToVisibility(_view == AppView.Playlists && _selectedPlaylist is null);
         PlaylistDetail.Visibility = ToVisibility(playlistOpen);
         TrackList.ItemsSource = _view == AppView.Queue ? QueueTracks : Tracks;
-        TrackPanel.Visibility = ToVisibility(_view is AppView.Search or AppView.Queue || playlistOpen);
+        TrackPanel.Visibility = ToVisibility(_view is AppView.Search or AppView.SoundCloud or AppView.Queue || playlistOpen);
         UpdateQueueControls();
-        SearchPanel.Visibility = ToVisibility(_view is not (AppView.Settings or AppView.Playlists or AppView.Recommendations or AppView.Friends));
+        SearchPanel.Visibility = ToVisibility(!soundCloud && _view is not (AppView.Settings or AppView.Playlists or AppView.Recommendations or AppView.Friends));
     }
 
     private void UpdateEmpty()
@@ -234,7 +250,7 @@ public sealed partial class MainWindow
         EmptyAction.Tag = (queueView ? AppView.Library : AppView.Settings).ToString();
         EmptyAction.Visibility = ToVisibility(queueView || !_auth.IsConnected);
         var empty = queueView ? QueueTracks.Count == 0 : _view == AppView.Playlists && _selectedPlaylist is null ? Playlists.Count == 0 : Tracks.Count == 0;
-        EmptyState.Visibility = ToVisibility(_view is not (AppView.Settings or AppView.Recommendations or AppView.Friends) && empty);
+        EmptyState.Visibility = ToVisibility(_view is not (AppView.SoundCloud or AppView.Settings or AppView.Recommendations or AppView.Friends) && empty);
     }
 
     private async void PlaylistCard_Click(object sender, ItemClickEventArgs e)
@@ -315,6 +331,12 @@ public sealed partial class MainWindow
     {
         if (_signingIn || !_hasMore)
             return;
+
+        if (_view == AppView.SoundCloud)
+        {
+            await RunAsync(LoadSoundCloudAsync);
+            return;
+        }
 
         await RunAsync(async ct =>
         {

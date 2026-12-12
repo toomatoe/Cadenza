@@ -21,7 +21,8 @@ public static class MusicEndpoints
     /// <summary>Maps <c>/music</c> on the authenticated API group.</summary>
     public static RouteGroupBuilder MapMusicEndpoints(this RouteGroupBuilder api)
     {
-        api.MapGet("/music", (string? q, ISocialStore store) => store.SearchMusic(q, SocialRules.PageSize));
+        api.MapGet("/music", (string? q, bool? soundCloud, int? offset, ISocialStore store) =>
+            soundCloud == true ? store.GetSoundCloud(offset ?? 0) : store.SearchMusic(q, SocialRules.PageSize));
         api.MapGet("/music/{id}/file", GetFile);
         api.MapPost("/music", UploadAsync).RequireRateLimiting(RateLimitPolicies.Upload);
         api.MapDelete("/music/{id}", Delete);

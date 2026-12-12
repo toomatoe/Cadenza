@@ -37,6 +37,7 @@
                     <Button x:Name="NavLibrary" Tag="Library" Click="Navigate_Click" Style="{StaticResource NavButtonStyle}" AutomationProperties.Name="Library"><StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE8F1;" FontSize="16"/><TextBlock Text="Library"/></StackPanel></Button>
                     <Button x:Name="NavRecommendations" Tag="Recommendations" Click="Navigate_Click" Style="{StaticResource NavButtonStyle}" AutomationProperties.Name="For you"><StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE734;" FontSize="16"/><TextBlock Text="For you"/></StackPanel></Button>
                     <Button x:Name="NavSearch" Tag="Search" Click="Navigate_Click" Style="{StaticResource NavButtonStyle}" AutomationProperties.Name="Search"><StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE721;" FontSize="16"/><TextBlock Text="Search"/></StackPanel></Button>
+                    <Button x:Name="NavSoundCloud" Tag="SoundCloud" Click="Navigate_Click" Style="{StaticResource NavButtonStyle}" AutomationProperties.Name="SoundCloud"><StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE753;" FontSize="16"/><TextBlock Text="SoundCloud"/></StackPanel></Button>
                     <Button x:Name="NavPlaylists" Tag="Playlists" Click="Navigate_Click" Style="{StaticResource NavButtonStyle}" AutomationProperties.Name="Playlists"><StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE93C;" FontSize="16"/><TextBlock Text="Playlists"/></StackPanel></Button>
                     <Button x:Name="NavQueue" Tag="Queue" Click="Navigate_Click" Style="{StaticResource NavButtonStyle}" AutomationProperties.Name="Queue"><Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><FontIcon Glyph="&#xE8FD;" FontSize="16"/><TextBlock Grid.Column="1" Text="Queue"/><Border Grid.Column="2" Background="{ThemeResource NavSelectedBrush}" CornerRadius="10" Padding="8,2"><TextBlock x:Name="QueueCountBadge" FontSize="11" Text="0"/></Border></Grid></Button>
                     <Button x:Name="NavFriends" Tag="Friends" Click="Navigate_Click" Style="{StaticResource NavButtonStyle}" AutomationProperties.Name="Friends"><Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><FontIcon Glyph="&#xE716;" FontSize="16"/><TextBlock Grid.Column="1" Text="Friends"/><Border x:Name="FriendsBadge" Grid.Column="2" Visibility="{x:Bind FriendsPage.HasUnread, Mode=OneWay}" Background="{ThemeResource NavSelectedBrush}" CornerRadius="10" Padding="8,2"><TextBlock x:Name="FriendsBadgeCount" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource Accent}" Text="{x:Bind FriendsPage.UnreadText, Mode=OneWay}"/></Border></Grid></Button>
@@ -90,6 +91,18 @@
             <InfoBar x:Name="Notice" Grid.Row="1" IsOpen="False" IsClosable="True" HorizontalAlignment="Stretch" CornerRadius="14"/>
             <Grid Grid.Row="2">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <ScrollViewer x:Name="SoundCloudPanel" Visibility="Collapsed" MaxHeight="260" Margin="0,0,0,14" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Downloads are shared with everyone on your Friends server. Use links for tracks with a Download button." TextWrapping="Wrap" Foreground="{ThemeResource MutedText}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Add from links" AutomationProperties.Name="Add from SoundCloud links" Click="AddFromSoundCloud_Click" Style="{StaticResource PillAccentButtonStyle}" IsEnabled="{Binding IsEnabled, ElementName=AddSongsButton}"/>
+                            <Button Content="Import folder" AutomationProperties.Name="Import SoundCloud downloads" Tag="SoundCloud" Click="ImportFolder_Click" IsEnabled="{Binding IsEnabled, ElementName=AddSongsButton}"/>
+                            <Button Content="Open Friends" Tag="Friends" Click="Navigate_Click" Visibility="{x:Bind converters:BindingHelpers.VisibleWhenFalse(FriendsPage.IsJoined), Mode=OneWay}"/>
+                        </StackPanel>
+                        <TextBlock x:Name="SoundCloudStatus" TextWrapping="Wrap" Foreground="{ThemeResource MutedText}"/>
+                        <Grid x:Name="SoundCloudImportHost"/>
+                    </StackPanel>
+                </ScrollViewer>
                 <Grid x:Name="PlaylistDetail" Visibility="Collapsed" Margin="0,0,0,18">
                     <Border Style="{StaticResource GlassCardStyle}" CornerRadius="16" Padding="22">
                         <Grid ColumnSpacing="26"><Grid.ColumnDefinitions><ColumnDefinition Width="160"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -220,26 +233,28 @@
                                     </DropDownButton.Flyout>
                                 </DropDownButton>
                             </StackPanel>
-                            <Border x:Name="ImportPanel" Visibility="Collapsed" Style="{StaticResource GlassCardStyle}" CornerRadius="16" Padding="16,12">
-                                <Grid ColumnSpacing="12" RowSpacing="8">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                                    <StackPanel Spacing="2" VerticalAlignment="Center">
-                                        <TextBlock x:Name="ImportTitle" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock x:Name="ImportStatus" Foreground="{ThemeResource MutedText}" FontSize="13" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    <Button x:Name="ImportStopButton" Grid.Column="1" Click="StopImport_Click" CornerRadius="18" Height="36" MinHeight="36" Padding="16,0" VerticalAlignment="Center" AutomationProperties.Name="Stop adding songs"><TextBlock x:Name="ImportStopLabel" Text="Stop" Style="{StaticResource ButtonLabelStyle}"/></Button>
-                                    <ItemsControl Grid.Row="1" Grid.ColumnSpan="2" ItemsSource="{x:Bind ImportLinks}" AutomationProperties.Name="SoundCloud links being added">
-                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="social:SoundCloudImportItem">
-                                            <Grid ColumnSpacing="12" Padding="0,4">
-                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                <TextBlock Text="{x:Bind Link}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Link}"/>
-                                                <TextBlock Grid.Column="1" Text="{x:Bind converters:BindingHelpers.ImportStateLabel(State, FileName)}" Foreground="{ThemeResource MutedText}" FontSize="13" MaxWidth="360" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind converters:BindingHelpers.ImportStateDetail(State, FileName, Detail)}"/>
-                                            </Grid>
-                                        </DataTemplate></ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </Grid>
-                            </Border>
+                            <Grid x:Name="LibraryImportHost">
+                                <Border x:Name="ImportPanel" Visibility="Collapsed" Style="{StaticResource GlassCardStyle}" CornerRadius="16" Padding="16,12">
+                                    <Grid ColumnSpacing="12" RowSpacing="8">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock x:Name="ImportTitle" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock x:Name="ImportStatus" Foreground="{ThemeResource MutedText}" FontSize="13" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <Button x:Name="ImportStopButton" Grid.Column="1" Click="StopImport_Click" CornerRadius="18" Height="36" MinHeight="36" Padding="16,0" VerticalAlignment="Center" AutomationProperties.Name="Stop adding songs"><TextBlock x:Name="ImportStopLabel" Text="Stop" Style="{StaticResource ButtonLabelStyle}"/></Button>
+                                        <ItemsControl Grid.Row="1" Grid.ColumnSpan="2" ItemsSource="{x:Bind ImportLinks}" AutomationProperties.Name="SoundCloud links being added">
+                                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="social:SoundCloudImportItem">
+                                                <Grid ColumnSpacing="12" Padding="0,4">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{x:Bind Link}" FontSize="13" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Link}"/>
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind converters:BindingHelpers.ImportStateLabel(State, FileName)}" Foreground="{ThemeResource MutedText}" FontSize="13" MaxWidth="360" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind converters:BindingHelpers.ImportStateDetail(State, FileName, Detail)}"/>
+                                                </Grid>
+                                            </DataTemplate></ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Grid>
+                                </Border>
+                            </Grid>
                             <TextBlock x:Name="LikedEmpty" Text="No liked tracks yet. Tap the heart in the player to save one." Visibility="Collapsed" Foreground="{ThemeResource MutedText}"/>
                             <ItemsRepeater x:Name="LibraryCards" ItemsSource="{x:Bind LibraryTracks}" AutomationProperties.Name="Library album covers">
                                 <ItemsRepeater.Layout><UniformGridLayout MinItemWidth="208" MinItemHeight="266" MinColumnSpacing="16" MinRowSpacing="16" ItemsStretch="None" ItemsJustification="Start" Orientation="Horizontal"/></ItemsRepeater.Layout>

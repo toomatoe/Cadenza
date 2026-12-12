@@ -9,6 +9,9 @@ public interface ISharedLibraryService
     /// <summary>Library songs matching <paramref name="query"/>, as tracks for the search list.</summary>
     Task<IReadOnlyList<Track>> SearchAsync(ISocialClient client, string query, CancellationToken cancellationToken);
 
+    /// <summary>Loads one page of playable SoundCloud downloads.</summary>
+    Task<IReadOnlyList<Track>> GetSoundCloudAsync(ISocialClient client, int offset, CancellationToken cancellationToken);
+
     /// <summary>A local file for a library track, downloading it into the bounded cache first if needed.</summary>
     Task<string> GetPlayableFileAsync(ISocialClient client, Track track, CancellationToken cancellationToken);
 

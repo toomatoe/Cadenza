@@ -250,6 +250,28 @@ public sealed class SocialServerTests
     }
 
     [TestMethod]
+    public async Task SoundCloudPageExcludesOrdinaryUploadsAndHonoursOffset()
+    {
+        var file = Path.Combine(_folder.FullName, "cloud.mp3");
+        await File.WriteAllBytesAsync(file, MusicSamples.Mp3("Cloud", "Bird"), Token);
+        var cloud = await _owner.UploadMusicAsync(file, new UploadMetadata("Cloud", "Bird", "", 1000, MusicOrigin.SoundCloud), Token);
+        await File.WriteAllBytesAsync(file, MusicSamples.Mp3("Rain", "Bird"), Token);
+        var local = await _owner.UploadMusicAsync(file, new UploadMetadata("Rain", "Bird", "", 1000), Token);
+        try
+        {
+            var songs = await _owner.GetSoundCloudAsync(0, Token);
+
+            Assert.AreEqual(cloud.Id, songs.Single().Id);
+            Assert.IsEmpty(await _owner.GetSoundCloudAsync(1, Token));
+        }
+        finally
+        {
+            await _owner.DeleteMusicAsync(local.Id, Token);
+            await _owner.DeleteMusicAsync(cloud.Id, Token);
+        }
+    }
+
+    [TestMethod]
     public async Task LinksToOtherSitesAreRefused()
     {
         var song = Path.Combine(_folder.FullName, "other.mp3");

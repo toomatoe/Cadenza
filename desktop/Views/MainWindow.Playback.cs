@@ -263,6 +263,7 @@ public sealed partial class MainWindow
     private PlaybackContext ContextFor(Track track) => _view switch
     {
         AppView.Library => PlaybackContext.StartingAt(_likedOnly ? LikedSongsTitle : LibraryTitle, LibraryTracks, track),
+        AppView.SoundCloud => PlaybackContext.StartingAt(SoundCloudTag, Tracks, track),
         AppView.Search => PlaybackContext.StartingAt(SearchResultsTitle, Tracks, track),
         AppView.Playlists when _selectedPlaylist is { } playlist => PlaybackContext.StartingAt(playlist.Name, Tracks, track),
         _ => PlaybackContext.OnlyTrack(track.Name, track)

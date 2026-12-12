@@ -41,6 +41,8 @@ Let Cadenza play music that isn't on Spotify, in the same search, queue and play
 
 ## SoundCloud songs (built 2026-11-30)
 
+The Windows **SoundCloud** tab lists shared downloads newest first, with **Add from links**, **Import folder**, playback and queue controls. Join Friends to use it. The Library menu still works, and both pages share import progress and the Stop button. Update the Friends server for full browsing. Older servers ignore the filter and offset, so only SoundCloud songs among the latest 50 shared uploads can appear.
+
 SoundCloud songs live in the same shared library, on your server behind your Cadenza Friends sign-in, labelled **SoundCloud** with a link back to the track.
 
 **Where they come from.** Files come from SoundCloud's own **Download** button, which artists turn on for their tracks, or from files you already have. Cadenza never pulls audio out of SoundCloud's player, and it doesn't use SoundCloud's API (that needs Artist Pro credentials). Ripping streams breaks SoundCloud's terms, the same reason YouTube is links only. Songs in the shared library can also be streamed by everyone on the server.

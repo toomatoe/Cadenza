@@ -48,6 +48,9 @@ public interface ISocialClient
     /// <summary>Searches the shared library; an empty query lists the newest songs.</summary>
     Task<IReadOnlyList<LibraryTrack>> SearchMusicAsync(string query, CancellationToken cancellationToken);
 
+    /// <summary>Lists shared SoundCloud downloads, newest first.</summary>
+    Task<IReadOnlyList<LibraryTrack>> GetSoundCloudAsync(int offset, CancellationToken cancellationToken);
+
     Task DeleteMusicAsync(string id, CancellationToken cancellationToken);
 
     /// <summary>Downloads a library song to <paramref name="destination"/>.</summary>

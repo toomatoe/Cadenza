@@ -92,6 +92,10 @@ public sealed class SocialClient : ISocialClient
     public Task<IReadOnlyList<LibraryTrack>> SearchMusicAsync(string query, CancellationToken cancellationToken) =>
         SendAsync<IReadOnlyList<LibraryTrack>>(HttpMethod.Get, "api/music?q=" + Escape(query ?? ""), null, cancellationToken);
 
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<LibraryTrack>> GetSoundCloudAsync(int offset, CancellationToken cancellationToken) =>
+        SendAsync<IReadOnlyList<LibraryTrack>>(HttpMethod.Get, $"api/music?soundCloud=true&offset={offset}", null, cancellationToken);
+
     public Task DeleteMusicAsync(string id, CancellationToken cancellationToken) =>
         SendAsync<object>(HttpMethod.Delete, $"api/music/{Escape(id)}", null, cancellationToken);
 
