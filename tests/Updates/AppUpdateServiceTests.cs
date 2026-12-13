@@ -60,6 +60,30 @@ public sealed class AppUpdateServiceTests : IDisposable
     }
 
     [TestMethod]
+    public async Task PublishedPreviewWithNoFilesReportsUnavailableOnlyOnPreviewChannel()
+    {
+        var service = new AppUpdateService(_http);
+        var preview = new { tag_name = Tag, draft = false, prerelease = true, assets = Array.Empty<object>() };
+        QueueReleases([preview]);
+        QueueReleases([preview]);
+
+        Assert.IsNull(await service.CheckAsync("0.1.0", false));
+        var error = await Assert.ThrowsExactlyAsync<AppUpdateException>(() => service.CheckAsync("0.1.0", true));
+
+        StringAssert.Contains(error.Message, Tag);
+    }
+
+    [TestMethod]
+    public async Task IncompleteReleaseDoesNotHideAnotherReadyUpgrade()
+    {
+        QueueReleases([Release(Tag, ready: false), Release("v0.1.1")]);
+
+        var update = await new AppUpdateService(_http).CheckAsync("0.1.0", false);
+
+        Assert.AreEqual("v0.1.1", update?.Version);
+    }
+
+    [TestMethod]
     public async Task VerifiedDownloadReplacesInstallerAndRemovesPartial()
     {
         var bytes = Encoding.UTF8.GetBytes("test installer bytes");
@@ -107,21 +131,22 @@ public sealed class AppUpdateServiceTests : IDisposable
         Assert.IsFalse(Directory.Exists(_directory));
     }
 
-    private void Releases(params string[] tags)
+    private void Releases(params string[] tags) => QueueReleases(tags.Select(tag => Release(tag)));
+
+    private static object Release(string tag, bool ready = true) => new
     {
-        var releases = tags.Select(tag => new
+        tag_name = tag,
+        draft = false,
+        prerelease = tag.Contains('-', StringComparison.Ordinal),
+        assets = new[]
         {
-            tag_name = tag,
-            draft = false,
-            prerelease = tag.Contains('-', StringComparison.Ordinal),
-            assets = new[]
-            {
-                new { name = InstallerName, size = 100, browser_download_url = Prefix + tag + "/" + InstallerName },
-                new { name = InstallerName + ".sha256", size = 84, browser_download_url = Prefix + tag + "/" + InstallerName + ".sha256" }
-            }
-        });
+            new { name = InstallerName, size = 100, browser_download_url = Prefix + tag + "/" + InstallerName },
+            new { name = InstallerName + ".sha256", size = 84, browser_download_url = Prefix + tag + "/" + InstallerName + ".sha256" }
+        }.Take(ready ? 2 : 1)
+    };
+
+    private void QueueReleases(IEnumerable<object> releases) =>
         _handler.Responses.Enqueue(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(releases)) });
-    }
 
     private void DownloadResponses(byte[] bytes, string checksum)
     {

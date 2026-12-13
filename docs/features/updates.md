@@ -9,6 +9,7 @@ A portable copy uses the same installer and becomes an installed copy in the def
 location. It does not overwrite the portable directory.
 
 Preview releases are opt-in (initially checked for preview/development builds).
+If a newer release on the selected channel lacks a usable installer or checksum, Cadenza offers the newest complete upgrade instead. When none is ready, the status names the unavailable release so you can retry after the build finishes.
 There are no startup checks, idle timers, extra packages, or download-before-consent.
 Cancel stops the check/download. Closing the window cancels outstanding work. Failed,
 truncated or checksum-mismatched downloads never launch. Downloads stream through a

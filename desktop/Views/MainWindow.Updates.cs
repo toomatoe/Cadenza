@@ -41,7 +41,8 @@ public sealed partial class MainWindow
         catch (Exception error) when (error is HttpRequestException or AppUpdateException or JsonException or InvalidOperationException or KeyNotFoundException)
         {
             if (!_closing)
-                UpdateStatus.Text = "Couldn't check for updates. Check your connection or try again later.";
+                UpdateStatus.Text = error is AppUpdateException ? error.Message
+                    : "Couldn't check for updates. Check your connection or try again later.";
         }
         finally
         {

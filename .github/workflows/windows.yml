@@ -120,7 +120,17 @@ jobs:
           $isPrerelease = $env:RELEASE_TAG.Contains('-')
           $releaseDraft = & gh release view $env:RELEASE_TAG --json isDraft --jq '.isDraft' 2>$null
           if ($LASTEXITCODE -eq 0) {
-            if ($releaseDraft -ne 'true') { throw 'This release is already published. Use a new version tag instead of replacing public downloads.' }
+            if ($releaseDraft -ne 'true') {
+              # GitHub's release form can publish the tag before this build finishes.
+              # Preserve the author's notes and channel. Never overwrite public files.
+              $publicAssets = & gh release view $env:RELEASE_TAG --json assets --jq '.assets | length'
+              if ($LASTEXITCODE -ne 0 -or $publicAssets -ne '0') {
+                throw 'Cannot confirm an empty release. Use a new version tag instead of replacing public downloads.'
+              }
+              & gh release upload $env:RELEASE_TAG @uploadFiles
+              if ($LASTEXITCODE -ne 0) { throw 'Could not attach downloads to the published release.' }
+              exit 0
+            }
           } else {
             $createArguments = @('release', 'create', $env:RELEASE_TAG, '--verify-tag', '--draft', '--generate-notes', '--notes-file', 'download/release-notes.md', '--title', "Cadenza $env:RELEASE_TAG")
             if ($isPrerelease) { $createArguments += '--prerelease' }
