@@ -36,6 +36,7 @@ public sealed class AppUpdateService : IAppUpdateService
         var metadata = await ReadLimitedAsync(response.Content, MaxMetadataSize, cancellationToken).ConfigureAwait(false);
         using var document = JsonDocument.Parse(metadata);
         AppUpdate? latest = null;
+        string? incomplete = null;
         foreach (var release in document.RootElement.EnumerateArray())
         {
             if (release.GetProperty("draft").GetBoolean() || (!includePrereleases && release.GetProperty("prerelease").GetBoolean()))
@@ -49,20 +50,31 @@ public sealed class AppUpdateService : IAppUpdateService
             var assets = release.GetProperty("assets").EnumerateArray().ToArray();
             var installer = assets.FirstOrDefault(asset => asset.GetProperty("name").GetString() == InstallerName);
             var checksum = assets.FirstOrDefault(asset => asset.GetProperty("name").GetString() == InstallerName + ".sha256");
-            if (installer.ValueKind == JsonValueKind.Undefined || checksum.ValueKind == JsonValueKind.Undefined)
+            if (!IsUploaded(installer) || !IsUploaded(checksum)
+                || installer.GetProperty("size").GetInt64() is <= 0 or > MaxInstallerSize
+                || checksum.GetProperty("size").GetInt64() is <= 0 or > MaxChecksumSize)
+            {
+                if (incomplete is null || Compare(version, incomplete) > 0)
+                    incomplete = version;
                 continue;
+            }
 
             var size = installer.GetProperty("size").GetInt64();
-            if (size <= 0 || size > MaxInstallerSize)
-                continue;
 
             var installerUrl = AssetUri(installer.GetProperty("browser_download_url").GetString() ?? "", version, InstallerName);
             var checksumUrl = AssetUri(checksum.GetProperty("browser_download_url").GetString() ?? "", version, InstallerName + ".sha256");
             latest = new AppUpdate(version, installerUrl, checksumUrl, size);
         }
 
+        if (latest is null && incomplete is not null)
+            throw new AppUpdateException($"{incomplete} is published, but its Windows installer or checksum is unavailable. Check again later.");
+
         return latest;
     }
+
+    private static bool IsUploaded(JsonElement asset) =>
+        asset.ValueKind == JsonValueKind.Object &&
+        (!asset.TryGetProperty("state", out var state) || state.GetString() == "uploaded");
 
     public async Task<string> DownloadAsync(AppUpdate update, string directory, CancellationToken cancellationToken = default)
     {
